@@ -55,6 +55,10 @@ from civilwarhelper.db.teams import (
     swap_entire_red_blue_teams,
     swap_two_participants_team,
 )
+from civilwarhelper.db.guestprofiles import (
+    create_guest_profile,
+    get_guest_profiles,
+)
 
 __all__ = [
     "get_connection",
@@ -104,4 +108,6 @@ __all__ = [
     "reset_global_user_inhouse_stats",
     "record_set_winner",
     "undo_last_set_winner",
+    "create_guest_profile",
+    "get_guest_profiles",
 ]

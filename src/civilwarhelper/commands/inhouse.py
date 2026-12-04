@@ -11,7 +11,7 @@ from civilwarhelper.ui.emojis import get_custom_emoji
 
 @app_commands.command(
     name="내전생성",
-    description="League of Legends 또는 VALORANT 내전 모집 로비를 생성합니다.",
+    description="League of Legends 또는 VALORANT 내전(10인) 모집 로비를 생성합니다.",
 )
 @app_commands.guild_only()
 @app_commands.describe(game="게임을 선택하세요 (League of Legends 또는 VALORANT)")
@@ -21,21 +21,43 @@ from civilwarhelper.ui.emojis import get_custom_emoji
         app_commands.Choice(name="VALORANT", value="valorant"),
     ]
 )
-async def create_inhouse(interaction: discord.Interaction, game: app_commands.Choice[str]):
+async def create_inhouse(
+    interaction: discord.Interaction, 
+    game: app_commands.Choice[str]
+):
     if interaction.guild_id is None:
         await interaction.response.send_message("이 명령어는 디스코드 서버 안에서만 사용할 수 있습니다.", ephemeral=True)
         return
 
+    existing_sessions = database.get_open_inhouse_sessions_by_organizer(
+        guild_id=interaction.guild.id,
+        organizer_user_id=interaction.user.id,
+    )
+    if existing_sessions:
+        cur_s = existing_sessions[0]
+        cur_game_label = "League of Legends" if cur_s["game"] == "lol" else "VALORANT"
+        await interaction.response.send_message(
+            f"{get_custom_emoji('ALose', '❌')} 이미 주최 중인 내전(**`civilwar #{cur_s['civilwar_number']}`** - {cur_game_label})이 있습니다!\n"
+            "새로운 내전을 모집하려면 기존 내전을 먼저 취소하거나 종료해 주세요.",
+            ephemeral=True,
+        )
+        return
+
     session = database.create_inhouse_session(
         guild_id=interaction.guild_id,
+        channel_id=interaction.channel_id,
         game=game.value,
         organizer_user_id=interaction.user.id,
     )
 
+    participants = database.get_inhouse_participants_with_profiles(interaction.guild.id, session["session_id"])
+    view = InhouseRecruitmentView(interaction.guild.id, session, participant_count=len(participants))
+    content = format_inhouse_session_detail(session, participants)
+
     await interaction.response.send_message(
-        format_inhouse_session_detail(session, []),
-        view=InhouseRecruitmentView(interaction.guild_id, session, participant_count=0),
-        allowed_mentions=discord.AllowedMentions(users=True),
+        content=content,
+        view=view,
+        allowed_mentions=discord.AllowedMentions(everyone=True, users=True),
     )
 
     sent_message = await interaction.original_response()

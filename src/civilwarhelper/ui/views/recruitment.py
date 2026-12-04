@@ -8,6 +8,77 @@ from civilwarhelper.ui.formatting.inhouse import format_inhouse_session_detail
 from civilwarhelper.ui.formatting.profile import _format_short_position
 from civilwarhelper.ui.emojis import get_custom_emoji, get_position_button_emoji
 
+class OrganizerUserSearchSelect(discord.ui.UserSelect):
+    """[4번 기능] 서버원을 실시간 검색하여 내전에 추가 (미등록 유저는 자동으로 뉴비 고정 추가)"""
+
+    def __init__(self, remaining_slots: int, custom_id: str | None = None):
+        is_disabled = remaining_slots <= 0
+        super().__init__(
+            placeholder=(
+                "🔍 [주최자 전용] 서버원 검색해서 추가 (미등록 유저는 뉴비로 추가)"
+                if not is_disabled
+                else "🔍 [주최자 전용] 모집 인원이 가득 찼습니다 (10/10)"
+            ),
+            min_values=1,
+            max_values=min(10, max(1, remaining_slots)),
+            disabled=is_disabled,
+            row=2,
+            custom_id=custom_id,
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        view: InhouseRecruitmentView = self.view  # type: ignore
+        await interaction.response.defer()
+
+        session = database.get_inhouse_session_by_id(view.guild_id, view.session_id)
+        if not session:
+            await interaction.followup.send("이미 종료된 내전입니다.", ephemeral=True)
+            return
+
+        if interaction.user.id != session["organizer_user_id"]:
+            await interaction.followup.send("주최자만 다른 서버원을 직접 추가할 수 있습니다.", ephemeral=True)
+            return
+
+        added_registered: list[str] = []
+        added_newbies: list[str] = []
+        failed_msgs: list[str] = []
+
+        for user in self.values:
+            if user.bot:
+                failed_msgs.append(f"{user.display_name}: 봇은 내전에 추가할 수 없습니다.")
+                continue
+
+            display_name = user.display_name if isinstance(user, discord.Member) else user.name
+            prof = database.get_user_profile(view.guild_id, user.id, view.game)
+            ok, msg = database.add_inhouse_participant(
+                guild_id=view.guild_id,
+                session_id=view.session_id,
+                discord_user_id=user.id,
+                allow_newbie=True,
+                discord_nickname=display_name,
+            )
+            if ok:
+                if prof is None:
+                    added_newbies.append(display_name)
+                else:
+                    added_registered.append(display_name)
+            else:
+                failed_msgs.append(f"{display_name}: {msg}")
+
+        await view.refresh_lobby_message(interaction)
+
+        result_lines: list[str] = []
+        if added_registered:
+            result_lines.append(f"✅ **등록 멤버 추가**: {', '.join(added_registered)}")
+        if added_newbies:
+            result_lines.append(f"🌱 **미등록 멤버(뉴비 고정) 추가**: {', '.join(added_newbies)}")
+        if failed_msgs:
+            result_lines.append("⚠️ " + " / ".join(failed_msgs))
+
+        await interaction.followup.send(
+            "\n".join(result_lines) if result_lines else "추가된 인원이 없습니다.",
+            ephemeral=True,
+        )
 
 class OrganizerAddRegisteredSelect(discord.ui.Select):
     def __init__(
@@ -21,23 +92,26 @@ class OrganizerAddRegisteredSelect(discord.ui.Select):
         for prof in unjoined_profiles[:25]:
             uid = prof["discord_user_id"]
             nick = prof.get("discord_nickname") or str(uid)
-            riot_id = f"{prof.get('riot_game_name', 'Unknown')}#{prof.get('riot_tagline', '0000')}"
+            is_guest = int(uid) < 0 or prof.get("riot_tagline") == "GUEST"
+            riot_id = "🤖 게스트" if is_guest else f"{prof.get('riot_game_name', 'Unknown')}#{prof.get('riot_tagline', '0000')}"
 
             if game == "lol":
-                tier = prof.get("solo_tier") or prof.get("flex_tier") or "UNRANKED"
+                tier = prof.get("custom_tier") or prof.get("solo_tier") or prof.get("flex_tier") or "UNRANKED"
                 pos = prof.get("main_position") or "미정"
                 desc_text = f"{riot_id} | {tier} | {pos}"[:100]
             else:
-                tier = prof.get("competitive_tier") or "UNRANKED"
+                tier = prof.get("custom_tier") or prof.get("competitive_tier") or "UNRANKED"
                 desc_text = f"{riot_id} | {tier}"[:100]
 
+            prefix = "🤖" if is_guest else "➕"
             options.append(
                 discord.SelectOption(
-                    label=f"➕ {nick}"[:100],
+                    label=f"{prefix} {nick}"[:100],
                     description=desc_text,
                     value=str(uid),
                 )
             )
+
 
         if not options or remaining_slots <= 0:
             options = [discord.SelectOption(label="추가 가능한 미참가 등록 서버원이 없습니다", value="none")]
@@ -146,7 +220,16 @@ class RecruitmentKickParticipantSelect(discord.ui.Select):
 
 
 class RecruitmentTeamGroupSelect(discord.ui.Select):
-    def __init__(self, participants: list[dict], team_groups: list[list[int]], custom_id: str | None = None):
+    def __init__(
+        self,
+        participants: list[dict],
+        team_groups: list[list[int]],
+        custom_id: str | None = None,
+        recruitment_view: "InhouseRecruitmentView | None" = None,
+        lobby_message: discord.Message | None = None,
+    ):
+        self.recruitment_view = recruitment_view
+        self.lobby_message = lobby_message
         options: list[discord.SelectOption] = []
 
         if team_groups:
@@ -188,15 +271,18 @@ class RecruitmentTeamGroupSelect(discord.ui.Select):
             max_values=min(5, len(options)) if not disabled else 1,
             options=options,
             disabled=disabled,
-            row=4,
+            row=0,
             custom_id=custom_id,
         )
 
     async def callback(self, interaction: discord.Interaction):
-        view: InhouseRecruitmentView = self.view  # type: ignore
-        await interaction.response.defer()
+        r_view = self.recruitment_view
+        if r_view is None:
+            return
 
-        session = database.get_inhouse_session_by_id(view.guild_id, view.session_id)
+        await interaction.response.defer(ephemeral=True)
+
+        session = database.get_inhouse_session_by_id(r_view.guild_id, r_view.session_id)
         if session is None:
             await interaction.followup.send("이미 종료된 내전입니다.", ephemeral=True)
             return
@@ -206,8 +292,8 @@ class RecruitmentTeamGroupSelect(discord.ui.Select):
             return
 
         if "CLEAR_GROUPS" in self.values:
-            database.clear_session_team_groups(view.guild_id, view.session_id)
-            await view.refresh_lobby_message(interaction)
+            database.clear_session_team_groups(r_view.guild_id, r_view.session_id)
+            await self._refresh_main_lobby(r_view)
             await interaction.followup.send("🔄 모든 같은 팀 묶기 예약을 초기화했습니다.", ephemeral=True)
             return
 
@@ -219,15 +305,51 @@ class RecruitmentTeamGroupSelect(discord.ui.Select):
             )
             return
 
-        ok, msg, _ = database.add_or_update_session_team_group(view.guild_id, view.session_id, selected_uids)
+        ok, msg, _ = database.add_or_update_session_team_group(r_view.guild_id, r_view.session_id, selected_uids)
         if not ok:
             await interaction.followup.send(f"❌ {msg}", ephemeral=True)
             return
 
-        await view.refresh_lobby_message(interaction)
-        mentions = ", ".join(f"<@{u}>" for u in selected_uids)
+        await self._refresh_main_lobby(r_view)
+        mentions = ", ".join(f"<@{u}>" if u > 0 else f"게스트({abs(u)})" for u in selected_uids)
         await interaction.followup.send(f"🤝 {mentions} 님을 같은 팀으로 예약했습니다!", ephemeral=True)
 
+    async def _refresh_main_lobby(self, r_view: "InhouseRecruitmentView"):
+        session = database.get_inhouse_session_by_id(r_view.guild_id, r_view.session_id)
+        if session and self.lobby_message is not None:
+            r_view.session = session
+            participants = database.get_inhouse_participants_with_profiles(r_view.guild_id, r_view.session_id)
+            r_view.participant_count = len(participants)
+            r_view.rebuild_components()
+            text = format_inhouse_session_detail(session, participants)
+            try:
+                await self.lobby_message.edit(
+                    content=text,
+                    view=r_view,
+                    allowed_mentions=discord.AllowedMentions(users=True),
+                )
+            except discord.HTTPException:
+                pass
+
+
+class TeamGroupPopupView(discord.ui.View):
+    def __init__(
+        self,
+        recruitment_view: "InhouseRecruitmentView",
+        participants: list[dict],
+        team_groups: list[list[int]],
+        lobby_message: discord.Message | None,
+    ):
+        super().__init__(timeout=180)
+        self.recruitment_view = recruitment_view
+        self.add_item(
+            RecruitmentTeamGroupSelect(
+                participants=participants,
+                team_groups=team_groups,
+                recruitment_view=recruitment_view,
+                lobby_message=lobby_message,
+            )
+        )
 
 class SelfPositionCombinedSelect(discord.ui.Select):
     def __init__(self, game: str, custom_id: str | None = None):
@@ -357,6 +479,7 @@ class InhouseRecruitmentView(discord.ui.View):
         self.clear_items()
         is_full = self.participant_count >= 10
         sid = self.session_id
+        remaining = max(0, 10 - self.participant_count)
 
         join_btn = discord.ui.Button(
             label="🎮 내전 참가" if not is_full else "🔒 모집 마감 (10/10)",
@@ -387,6 +510,15 @@ class InhouseRecruitmentView(discord.ui.View):
         start_btn.callback = self.start_callback
         self.add_item(start_btn)
 
+        group_btn = discord.ui.Button(
+            label="🤝 같은 팀 묶기",
+            style=discord.ButtonStyle.secondary,
+            row=0,
+            custom_id=f"inhouse:{sid}:group_btn",
+        )
+        group_btn.callback = self.open_team_group_callback
+        self.add_item(group_btn)
+
         cancel_btn = discord.ui.Button(
             label="🛑 내전 모집 취소",
             style=discord.ButtonStyle.danger,
@@ -395,10 +527,20 @@ class InhouseRecruitmentView(discord.ui.View):
         )
         cancel_btn.callback = self.cancel_recruitment_callback
         self.add_item(cancel_btn)
-        
+
+        # row 1: 포지션 선택 (LoL 전용)
         if self.game == "lol":
             self.add_item(SelfPositionCombinedSelect(self.game, custom_id=f"inhouse:{sid}:position"))
 
+        # row 2: [4번 기능] 서버원 실시간 검색 추가 (미등록 유저는 자동으로 뉴비 고정)
+        self.add_item(
+            OrganizerUserSearchSelect(
+                remaining_slots=remaining,
+                custom_id=f"inhouse:{sid}:user_search_add",
+            )
+        )
+
+        # row 3: 등록된 서버원 / 🤖 게스트 목록에서 추가
         unjoined = (
             database.get_unjoined_registered_profiles(self.guild_id, sid, self.game)
             if not is_full
@@ -407,22 +549,42 @@ class InhouseRecruitmentView(discord.ui.View):
         self.add_item(
             OrganizerAddRegisteredSelect(
                 unjoined_profiles=unjoined,
-                remaining_slots=max(0, 10 - self.participant_count),
+                remaining_slots=remaining,
                 custom_id=f"inhouse:{sid}:add",
                 game=self.game,
             )
         )
 
+        # row 4: 참가자 제외
         current_participants = database.get_inhouse_participants_with_profiles(self.guild_id, sid)
         self.add_item(RecruitmentKickParticipantSelect(participants=current_participants, custom_id=f"inhouse:{sid}:kick"))
 
-        team_groups = database.get_session_team_groups(self.guild_id, sid)
-        self.add_item(
-            RecruitmentTeamGroupSelect(
-                participants=current_participants,
-                team_groups=team_groups,
-                custom_id=f"inhouse:{sid}:groups",
-            )
+    async def open_team_group_callback(self, interaction: discord.Interaction):
+        session = database.get_inhouse_session_by_id(self.guild_id, self.session_id)
+        if session is None:
+            await interaction.response.send_message("이미 종료된 내전입니다.", ephemeral=True)
+            return
+
+        if interaction.user.id != session["organizer_user_id"]:
+            await interaction.response.send_message("같은 팀 묶기 예약은 **내전 주최자**만 설정할 수 있습니다.", ephemeral=True)
+            return
+
+        current_participants = database.get_inhouse_participants_with_profiles(self.guild_id, self.session_id)
+        team_groups = database.get_session_team_groups(self.guild_id, self.session_id)
+        if len(current_participants) < 2 and not team_groups:
+            await interaction.response.send_message("참가자가 2명 이상일 때 같은 팀 묶기가 가능합니다.", ephemeral=True)
+            return
+
+        popup_view = TeamGroupPopupView(
+            recruitment_view=self,
+            participants=current_participants,
+            team_groups=team_groups,
+            lobby_message=interaction.message,
+        )
+        await interaction.response.send_message(
+            "🤝 **같은 팀으로 묶을 참가자(2~5명)를 아래 드롭다운에서 함께 선택해 주세요:**",
+            view=popup_view,
+            ephemeral=True,
         )
 
     async def refresh_lobby_message(self, interaction: discord.Interaction):

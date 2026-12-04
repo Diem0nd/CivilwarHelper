@@ -3,6 +3,14 @@ from civilwarhelper.ui.formatting.profile import _format_short_position, _format
 from civilwarhelper.ui.emojis import get_custom_emoji
 
 
+def _format_participant_mention(p: dict) -> str:
+    uid = int(p.get("discord_user_id", p.get("user_id", 0)))
+    if uid < 0 or p.get("riot_tagline") == "GUEST":
+        nick = p.get("discord_nickname") or p.get("riot_game_name") or f"게스트({abs(uid)})"
+        return f"🤖 **{nick}**"
+    return f"<@{uid}>"
+
+
 def format_inhouse_session_detail(
     session: dict,
     participants: list[dict],
@@ -15,23 +23,29 @@ def format_inhouse_session_detail(
     organizer_mention = f"<@{session['organizer_user_id']}>"
     count = len(participants)
 
+    lines: list[str] = []
     if is_closed or session.get("status") != "open":
         status_header = f"🛑 **[{closed_reason}] civilwar #{civilwar_num} ({game_label})**"
         status_line = f"상태 : **{closed_reason}**"
     else:
+        lines.append("@everyone")
         status_badge = "🟢 모집 중" if count < 10 else "🌕 모집 완료 (시작 대기 중)"
         status_header = f"{get_custom_emoji('ACivilwar', '📢')} **현재 civilwar #{civilwar_num} ({game_label}) 참가자**"
         status_line = f"상태 : {status_badge}"
 
-    lines = [
+    lines.extend([
         status_header,
         f"{status_line} | 주최자 : {organizer_mention} | 참가자 : **{count}/10**",
-    ]
+    ])
 
     team_groups = database.get_session_team_groups(session["guild_id"], session["session_id"])
     if team_groups:
+        uid_to_name = {
+            int(p.get("discord_user_id", p.get("user_id", 0))): _format_participant_mention(p)
+            for p in participants
+        }
         group_strs = [
-            f"`그룹{i}`(" + ", ".join(f"<@{u}>" for u in g) + ")"
+            f"`그룹{i}`(" + ", ".join(uid_to_name.get(int(u), f"<@{u}>") for u in g) + ")"
             for i, g in enumerate(team_groups, 1)
         ]
         lines.append("🙌 **같은 팀 예약** : " + " / ".join(group_strs))
@@ -39,11 +53,17 @@ def format_inhouse_session_detail(
     if participants:
         lines.append("")
         for idx, p in enumerate(participants, start=1):
-            user_mention = f"<@{p['discord_user_id']}>"
+            user_mention = _format_participant_mention(p)
             riot_name = p.get("riot_game_name") or "Unknown"
             riot_tag = p.get("riot_tagline") or "Unknown"
-            is_newbie = (riot_tag == "NEWBIE")
-            id_badge = "**[🌱 뉴비]**" if is_newbie else f"`{riot_name}#{riot_tag}`"
+            uid = int(p.get("discord_user_id", p.get("user_id", 0)))
+
+            if uid < 0 or riot_tag == "GUEST":
+                id_badge = "**[🤖 게스트]**"
+            elif riot_tag == "NEWBIE":
+                id_badge = "**[🌱 뉴비]**"
+            else:
+                id_badge = f"`{riot_name}#{riot_tag}`"
 
             custom_raw = (p.get("custom_tier") or "").strip()
             custom_prefix = (

@@ -24,13 +24,16 @@ def _record_participants_match_stats(
     blue_total = 0.0
 
     for p in participants:
+        uid = int(p.get("discord_user_id", p.get("user_id", 0)))
+        if uid <= 0 or p.get("riot_tagline") in ("NEWBIE", "GUEST"):
+            continue
         side = str(p.get("team_side") or p.get("assigned_team") or "").upper()
         pos_raw = str(p.get("assigned_position") or p.get("primary_position") or "").strip().upper()
         pos_key = LOL_POS_SHORT_MAP.get(pos_raw, pos_raw)
         _, score = _extract_player_tier_and_score(p, game)
 
         info = {
-            "uid": p.get("discord_user_id", p.get("user_id")),
+            "uid": uid,
             "side": side,
             "pos_key": pos_key,
             "score": score,

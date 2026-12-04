@@ -139,8 +139,18 @@ def format_matchmaking_board(
         total_blue += blue_score
 
         lane_sym = _get_comparison_symbol(red_score, blue_score, strong_threshold=2.0)
-        red_mention = f"<@{red_p['discord_user_id']}>" if red_p else "미배정"
-        blue_mention = f"<@{blue_p['discord_user_id']}>" if blue_p else "미배정"
+        def _fmt_board_player(p: dict | None) -> str:
+            if not p:
+                return "미배정"
+            uid = int(p.get("discord_user_id", p.get("user_id", 0)))
+            if uid < 0 or p.get("riot_tagline") == "GUEST":
+                nick = p.get("discord_nickname") or p.get("riot_game_name") or f"게스트({abs(uid)})"
+                return f"🤖 **{nick}**"
+            return f"<@{uid}>"
+
+        red_mention = _fmt_board_player(red_p)
+        blue_mention = _fmt_board_player(blue_p)
+
 
         pos_emoji = get_position_emoji(game, short_pos) if game == "lol" else ""
         pos_header = f"{pos_emoji} **[{short_pos}]**" if pos_emoji else f"**[{short_pos}]**"

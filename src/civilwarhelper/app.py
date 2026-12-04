@@ -7,7 +7,7 @@ import discord
 from discord import app_commands
 
 from civilwarhelper import db as database
-from civilwarhelper.commands import admin, general, inhouse, profile
+from civilwarhelper.commands import admin, general, guestprofile, inhouse, profile
 from civilwarhelper.config.positions import LOL_STANDARD_POSITIONS, VAL_STANDARD_POSITIONS
 from civilwarhelper.config.settings import DISCORD_TOKEN, TEST_GUILD_IDS
 from civilwarhelper.ui.emojis import load_custom_emojis
@@ -154,7 +154,7 @@ async def on_app_command_error(
 
 bot.event(on_ready)
 bot.tree.error(on_app_command_error)
-for _mod in (general, profile, inhouse, admin):
+for _mod in (general, profile, guestprofile, inhouse, admin):
     _mod.setup(bot.tree)
 
 
