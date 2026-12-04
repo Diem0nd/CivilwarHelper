@@ -121,7 +121,7 @@ class OrganizerAddRegisteredSelect(discord.ui.Select):
                 max_values=1,
                 options=options,
                 disabled=True,
-                row=2,
+                row=3,
                 custom_id=custom_id,
             )
         else:
@@ -131,7 +131,7 @@ class OrganizerAddRegisteredSelect(discord.ui.Select):
                 max_values=min(len(options), max(1, remaining_slots)),
                 options=options,
                 disabled=False,
-                row=2,
+                row=3,
                 custom_id=custom_id,
             )
 
@@ -187,7 +187,7 @@ class RecruitmentKickParticipantSelect(discord.ui.Select):
             max_values=1,
             options=options,
             disabled=disabled,
-            row=3,
+            row=4,
             custom_id=custom_id,
         )
 
