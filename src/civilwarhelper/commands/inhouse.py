@@ -29,10 +29,11 @@ async def create_inhouse(
         await interaction.response.send_message("이 명령어는 디스코드 서버 안에서만 사용할 수 있습니다.", ephemeral=True)
         return
 
-    existing_sessions = database.get_open_inhouse_sessions_by_organizer(
-        guild_id=interaction.guild.id,
-        organizer_user_id=interaction.user.id,
-    )
+    active_sessions = database.get_active_inhouse_sessions(interaction.guild.id)
+    existing_sessions = [
+        s for s in active_sessions
+        if s.get("organizer_user_id") == interaction.user.id
+    ]
     if existing_sessions:
         cur_s = existing_sessions[0]
         cur_game_label = "League of Legends" if cur_s["game"] == "lol" else "VALORANT"
