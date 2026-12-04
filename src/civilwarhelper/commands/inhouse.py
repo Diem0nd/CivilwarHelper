@@ -46,7 +46,6 @@ async def create_inhouse(
 
     session = database.create_inhouse_session(
         guild_id=interaction.guild_id,
-        channel_id=interaction.channel_id,
         game=game.value,
         organizer_user_id=interaction.user.id,
     )
