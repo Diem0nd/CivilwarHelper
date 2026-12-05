@@ -379,7 +379,7 @@ class SelfPositionCombinedSelect(discord.ui.Select):
             max_values=2,
             options=options,
             row=1,
-            custom_id=custom_id,
+            custom_id=custom_id or discord.utils.MISSING,
         )
 
     async def callback(self, interaction: discord.Interaction):
