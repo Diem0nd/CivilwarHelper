@@ -171,10 +171,10 @@ class QuickLaneSwapButton(discord.ui.Button):
             await interaction.response.send_message("이 내전의 주최자만 조작할 수 있습니다.", ephemeral=True)
             return
 
-        lane_players = [p for p in view.participants if p.get("assigned_position") == self.position_name]
+        lane_players = [p for p in view.participants if p.get("assigned_position") == self.position]
         if len(lane_players) != 2:
             await interaction.response.send_message(
-                f"{self.position_name} 포지션에 배정된 두 선수를 찾을 수 없습니다.",
+                f"{self.position} 포지션에 배정된 두 선수를 찾을 수 없습니다.",
                 ephemeral=True,
             )
             return
@@ -208,6 +208,12 @@ class ValorantRandomMapButton(discord.ui.Button):
             return
 
         new_map = get_or_assign_valorant_map(view.guild_id, view.session_id, reroll=True)
+        if new_map is None:
+            await interaction.response.send_message(
+                "추첨 가능한 맵이 없습니다. 맵 밴을 확인해 주세요.",
+                ephemeral=True,
+            )
+            return
         await interaction.response.edit_message(
             content=format_matchmaking_board(view.session, view.participants, view.balance_settings),
             view=view,

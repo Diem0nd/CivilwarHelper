@@ -191,10 +191,26 @@ class GuestDeleteButton(discord.ui.Button):
             view=pv,
         )
 
+class GuestEditModeButton(discord.ui.Button):
+    def __init__(self, parent_view: "GuestProfileManageView"):
+        self.parent_view = parent_view
+        super().__init__(
+            label="🏅 티어 수정" if parent_view.show_positions else "🎯 포지션 수정",
+            style=discord.ButtonStyle.secondary,
+            row=4,
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        pv = self.parent_view
+        pv.show_positions = not pv.show_positions
+        pv.rebuild_components()
+        await interaction.response.edit_message(view=pv)
+
 
 class GuestProfileManageView(UserProfileManageView):
     def __init__(self, guild_id: int, game: str, guests: list[dict]):
         self.guests = guests
+        self.show_positions = False
         first_profile = guests[0]
         super().__init__(
             guild_id=guild_id,
@@ -205,35 +221,30 @@ class GuestProfileManageView(UserProfileManageView):
 
     def rebuild_components(self) -> None:
         self.clear_items()
-        # row 0: 게스트 선택 드롭다운
-        self.add_item(GuestSelectDropdown(self))
+        self.add_item(GuestSelectDropdown(self))  # row 0
 
-        # row 1: 티어 기본 등급 선택
-        tier_select = CustomTierBaseSelect(self)
-        tier_select.row = 1
-        self.add_item(tier_select)
-
-        # 세부 단계가 필요한 티어인 경우 row 2에 세부 단계 표시
-        if self.selected_tier_base and _needs_division(self.game, self.selected_tier_base):
-            div_select = CustomTierDivisionSelect(self)
-            div_select.row = 2
-            self.add_item(div_select)
-
+        if self.show_positions:
             main_select = ProfileMainPositionSelect(self)
-            main_select.row = 3
-            self.add_item(main_select)
-
-            self.add_item(GuestDeleteButton(self, row=4))
-        else:
-            main_select = ProfileMainPositionSelect(self)
-            main_select.row = 2
+            main_select.row = 1
             self.add_item(main_select)
 
             sub_select = ProfileSubPositionSelect(self)
-            sub_select.row = 3
+            sub_select.row = 2
             self.add_item(sub_select)
+        else:
+            tier_select = CustomTierBaseSelect(self)
+            tier_select.row = 1
+            self.add_item(tier_select)
 
-            self.add_item(GuestDeleteButton(self, row=4))
+            if self.selected_tier_base and _needs_division(
+                self.game, self.selected_tier_base
+            ):
+                div_select = CustomTierDivisionSelect(self)
+                div_select.row = 2
+                self.add_item(div_select)
+
+        self.add_item(GuestEditModeButton(self))
+        self.add_item(GuestDeleteButton(self, row=4))
 
 
 @app_commands.command(

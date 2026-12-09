@@ -88,7 +88,10 @@ def format_matchmaking_board(
     
     if game != "lol":
         current_map = get_or_assign_valorant_map(guild_id, session_id, reroll=False)
-        lines.append(f"🗺️ **이번 세트 배정 맵** : 🎯 **{current_map}**")
+        if current_map is None:
+            lines.append("🗺️ **이번 세트 배정 맵** : 추첨 가능한 맵이 없습니다. 맵 밴을 확인해 주세요.")
+        else:
+            lines.append(f"🗺️ **이번 세트 배정 맵** : 🎯 **{current_map}**")
     lines.append("")
 
 

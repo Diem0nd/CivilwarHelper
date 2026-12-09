@@ -187,6 +187,40 @@ def can_user_edit_profile(
         return True, "본인 프로필"
 
     with closing(get_connection()) as conn:
+        if target_user_id < 0:
+            guest = conn.execute(
+                """
+                SELECT 1
+                FROM profiles
+                WHERE guild_id = ?
+                  AND discord_user_id = ?
+                  AND game = ?
+                  AND riot_tagline = 'GUEST'
+                """,
+                (guild_id, target_user_id, game),
+            ).fetchone()
+
+            if guest is not None:
+                return True, "게스트 프로필 수정"
+
+            return False, "이 서버의 해당 게임에서 게스트 프로필을 찾을 수 없습니다."
+        if target_user_id < 0:
+            guest = conn.execute(
+                """
+                SELECT 1
+                FROM profiles
+                WHERE guild_id = ?
+                  AND discord_user_id = ?
+                  AND game = ?
+                  AND riot_tagline = 'GUEST'
+                """,
+                (guild_id, target_user_id, game),
+            ).fetchone()
+
+            if guest is not None:
+                return True, "게스트 프로필 수정"
+
+            return False, "이 서버의 해당 게임에서 게스트 프로필을 찾을 수 없습니다."
         row = conn.execute(
             """
             SELECT s.session_id, s.civilwar_number
@@ -276,7 +310,6 @@ def update_user_profile_custom_settings(
                     """,
                     (*part_params, guild_id, discord_user_id, guild_id, game),
                 )
-
             conn.commit()
         except Exception:
             conn.rollback()

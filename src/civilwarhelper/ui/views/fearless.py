@@ -2,6 +2,7 @@ import discord
 
 from civilwarhelper import db as database
 from civilwarhelper.config.games import draft_rule_name
+from civilwarhelper.services.val_map import normalize_valorant_map_name
 from civilwarhelper.ui.formatting.board import format_matchmaking_board
 from civilwarhelper.ui.emojis import get_custom_emoji
 
@@ -75,17 +76,38 @@ class FearlessInputModal(discord.ui.Modal):
             red_list = self._parse_names(self.red_champs_input.value)
             blue_list = self._parse_names(self.blue_champs_input.value)
             map_list = None
+            extra_list = self._parse_names(self.extra_bans_input.value)
         else:
             red_list, blue_list = [], []
-            map_list = self._parse_names(self.played_map_input.value)
-        extra_list = self._parse_names(self.extra_bans_input.value)
+            map_list = []
+            extra_list = []
+            invalid_names = []
 
-        if not (red_list or blue_list or map_list or extra_list):
-            await interaction.response.send_message(
-                "최소 1개 이상의 챔피언을 입력해 주세요." if self.is_lol else "최소 1개 이상의 맵을 입력해 주세요.",
-                ephemeral=True,
-            )
-            return
+            for raw_text, target in (
+                (self.played_map_input.value, map_list),
+                (self.extra_bans_input.value, extra_list),
+            ):
+                for raw_name in raw_text.split(","):
+                    raw_name = raw_name.strip()
+                    if not raw_name:
+                        continue
+
+                    map_name = normalize_valorant_map_name(raw_name)
+                    if map_name is None:
+                        invalid_names.append(raw_name)
+                    elif map_name not in target:
+                        target.append(map_name)
+
+            if invalid_names:
+                await interaction.response.send_message(
+                    "다음 맵 이름을 찾을 수 없습니다: "
+                    + ", ".join(invalid_names)
+                    + "\n맵이 여러 개라면 쉼표로 구분해 주세요. 예: `서밋, 헤이븐`",
+                    ephemeral=True,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+                return
+
 
         database.save_fearless_set_record(
             guild_id=view.guild_id,
