@@ -106,7 +106,7 @@ class GuestCreateModal(discord.ui.Modal):
         card_text = format_user_profile_card(guest_profile, True, "게스트 프로필 생성됨")
         await interaction.response.send_message(
             content=(
-                f"🤖 **{self.game_label} 임시 게스트 프로필이 생성되었습니다!**\n"
+                f"👤 **{self.game_label} 임시 게스트 프로필이 생성되었습니다!**\n"
                 "*(내전 모집창의 `[주최자 전용] 등록된 서버원 직접 참가시키기` 드롭다운에서 내전에 추가할 수 있습니다.)*\n\n"
                 f"{card_text}"
             ),
@@ -125,7 +125,7 @@ class GuestSelectDropdown(discord.ui.Select):
             pos = g.get("main_position") or "미정"
             options.append(
                 discord.SelectOption(
-                    label=f"🤖 {nick}"[:100],
+                    label=f"👤 {nick}"[:100],
                     description=f"티어: {tier} | 포지션: {pos}"[:100],
                     value=str(uid),
                     default=(uid == parent_view.target_user_id),
@@ -133,7 +133,7 @@ class GuestSelectDropdown(discord.ui.Select):
             )
 
         super().__init__(
-            placeholder="🤖 조회/수정할 게스트 선택...",
+            placeholder="👤 조회/수정할 게스트 선택...",
             min_values=1,
             max_values=1,
             options=options,

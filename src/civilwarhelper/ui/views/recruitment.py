@@ -93,7 +93,7 @@ class OrganizerAddRegisteredSelect(discord.ui.Select):
             uid = prof["discord_user_id"]
             nick = prof.get("discord_nickname") or str(uid)
             is_guest = int(uid) < 0 or prof.get("riot_tagline") == "GUEST"
-            riot_id = "🤖 게스트" if is_guest else f"{prof.get('riot_game_name', 'Unknown')}#{prof.get('riot_tagline', '0000')}"
+            riot_id = "👤 게스트" if is_guest else f"{prof.get('riot_game_name', 'Unknown')}#{prof.get('riot_tagline', '0000')}"
 
             if game == "lol":
                 tier = prof.get("custom_tier") or prof.get("solo_tier") or prof.get("flex_tier") or "UNRANKED"
@@ -103,7 +103,7 @@ class OrganizerAddRegisteredSelect(discord.ui.Select):
                 tier = prof.get("custom_tier") or prof.get("competitive_tier") or "UNRANKED"
                 desc_text = f"{riot_id} | {tier}"[:100]
 
-            prefix = "🤖" if is_guest else "➕"
+            prefix = "👤" if is_guest else "➕"
             options.append(
                 discord.SelectOption(
                     label=f"{prefix} {nick}"[:100],
@@ -540,7 +540,7 @@ class InhouseRecruitmentView(discord.ui.View):
             )
         )
 
-        # row 3: 등록된 서버원 / 🤖 게스트 목록에서 추가
+        # row 3: 등록된 서버원 / 👤 게스트 목록에서 추가
         unjoined = (
             database.get_unjoined_registered_profiles(self.guild_id, sid, self.game)
             if not is_full

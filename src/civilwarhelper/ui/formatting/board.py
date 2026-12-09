@@ -148,7 +148,7 @@ def format_matchmaking_board(
             uid = int(p.get("discord_user_id", p.get("user_id", 0)))
             if uid < 0 or p.get("riot_tagline") == "GUEST":
                 nick = p.get("discord_nickname") or p.get("riot_game_name") or f"게스트({abs(uid)})"
-                return f"🤖 **{nick}**"
+                return f"👤 **{nick}**"
             return f"<@{uid}>"
 
         red_mention = _fmt_board_player(red_p)
