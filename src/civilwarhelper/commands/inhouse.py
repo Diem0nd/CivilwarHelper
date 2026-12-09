@@ -7,7 +7,47 @@ from civilwarhelper.ui.lobby import mark_lobby_message_closed, resolve_organizer
 from civilwarhelper.ui.views.inhouse_list import InhouseListView
 from civilwarhelper.ui.views.recruitment import InhouseRecruitmentView
 from civilwarhelper.ui.emojis import get_custom_emoji
+from civilwarhelper.db.mentions import get_recruitment_mention_role_id
+from civilwarhelper.ui.views.mention import RecruitmentMentionSettingsView
+from civilwarhelper.ui.views.voicechannels import VoiceChannelResetView, VoiceChannelSettingsView
 
+@app_commands.command(
+    name="멘션설정",
+    description="게임별 내전 모집 알림 역할을 설정합니다.",
+)
+@app_commands.guild_only()
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.rename(game="게임")
+@app_commands.describe(game="모집 멘션을 설정할 게임을 선택하세요")
+@app_commands.choices(
+    game=[
+        app_commands.Choice(name="League of Legends", value="lol"),
+        app_commands.Choice(name="VALORANT", value="valorant"),
+    ]
+)
+async def recruitment_mention_settings(
+    interaction: discord.Interaction,
+    game: app_commands.Choice[str],
+) -> None:
+    if interaction.guild_id is None or not interaction.permissions.manage_guild:
+        await interaction.response.send_message(
+            "이 명령어는 서버 관리 권한이 있는 사람만 사용할 수 있습니다.",
+            ephemeral=True,
+        )
+        return
+
+    view = RecruitmentMentionSettingsView(
+        guild_id=interaction.guild_id,
+        requester_id=interaction.user.id,
+        game=game.value,
+        game_label=game.name,
+    )
+    await interaction.response.send_message(
+        f"**{game.name}** 모집에 사용할 역할을 선택하거나 기본 멘션으로 되돌리세요.",
+        view=view,
+        ephemeral=True,
+        allowed_mentions=discord.AllowedMentions.none(),
+    )
 
 @app_commands.command(
     name="내전생성",
@@ -25,7 +65,7 @@ async def create_inhouse(
     interaction: discord.Interaction, 
     game: app_commands.Choice[str]
 ):
-    if interaction.guild_id is None:
+    if interaction.guild_id is None or interaction.guild is None:
         await interaction.response.send_message("이 명령어는 디스코드 서버 안에서만 사용할 수 있습니다.", ephemeral=True)
         return
 
@@ -44,6 +84,8 @@ async def create_inhouse(
         )
         return
 
+    mention_role_id = get_recruitment_mention_role_id(interaction.guild_id, game.value)
+
     session = database.create_inhouse_session(
         guild_id=interaction.guild_id,
         game=game.value,
@@ -54,10 +96,40 @@ async def create_inhouse(
     view = InhouseRecruitmentView(interaction.guild.id, session, participant_count=len(participants))
     content = format_inhouse_session_detail(session, participants)
 
+    mention_text = ""
+    if mention_role_id is None:
+        mention_text = "@everyone"
+        allowed_mentions = discord.AllowedMentions(
+            everyone=True,
+            roles=False,
+            users=False,
+            replied_user=False,
+        )
+    else:
+        mention_role = interaction.guild.get_role(mention_role_id)
+        if mention_role is None or mention_role.is_default():
+            # 삭제된 역할은 @everyone으로 대체하지 않습니다.
+            allowed_mentions = discord.AllowedMentions.none()
+        else:
+            mention_text = mention_role.mention
+            allowed_mentions = discord.AllowedMentions(
+                everyone=False,
+                roles=[mention_role],
+                users=False,
+                replied_user=False,
+            )
+
+    if mention_text:
+        # 멘션 줄을 추가하더라도 Discord 메시지 2000자 제한을 넘지 않도록 합니다.
+        body_limit = 2000 - len(mention_text) - 1
+        if len(content) > body_limit:
+            content = content[:body_limit - 4] + "\n..."
+        content = f"{mention_text}\n{content}"
+
     await interaction.response.send_message(
         content=content,
         view=view,
-        allowed_mentions=discord.AllowedMentions(everyone=True, users=True),
+        allowed_mentions=allowed_mentions,
     )
 
     sent_message = await interaction.original_response()
@@ -237,9 +309,78 @@ async def end_inhouse(interaction: discord.Interaction, civilwar_number: int | N
         f"{get_custom_emoji('ACharting', '🛑')} **civilwar #{target_session['civilwar_number']}** 내전이 종료되었습니다. (모집 종료 처리 완료)",
     )
 
+def _voice_game_choices() -> list[app_commands.Choice[str]]:
+    return [
+        app_commands.Choice(name="League of Legends", value="lol"),
+        app_commands.Choice(name="VALORANT", value="valorant"),
+        app_commands.Choice(name="ALL", value="all"),
+    ]
+
+
+@app_commands.command(name="통화방설정", description="내전의 RED·BLUE 팀 통화방을 설정합니다.")
+@app_commands.guild_only()
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.rename(game="게임")
+@app_commands.describe(game="설정할 게임을 선택하세요. ALL은 게임별 설정보다 우선합니다.")
+@app_commands.choices(game=_voice_game_choices())
+async def inhouse_voice_settings(
+    interaction: discord.Interaction,
+    game: app_commands.Choice[str],
+) -> None:
+    if interaction.guild_id is None or not interaction.permissions.manage_guild:
+        await interaction.response.send_message(
+            "서버 관리 권한이 있는 사람만 사용할 수 있습니다.", ephemeral=True
+        )
+        return
+
+    view = VoiceChannelSettingsView(
+        guild_id=interaction.guild_id,
+        requester_id=interaction.user.id,
+        game=game.value,
+        game_label=game.name,
+    )
+    await interaction.response.send_message(
+        content=view.format_status_message(),
+        view=view,
+        ephemeral=True,
+    )
+
+
+@app_commands.command(name="통화방초기화", description="선택한 범위의 내전 통화방 설정을 초기화합니다.")
+@app_commands.guild_only()
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.rename(game="게임")
+@app_commands.describe(game="ALL은 공통 설정만, 입력하지 않으면 서버의 모든 설정을 초기화합니다.")
+@app_commands.choices(game=_voice_game_choices())
+async def inhouse_voice_reset(
+    interaction: discord.Interaction,
+    game: app_commands.Choice[str] | None = None,
+) -> None:
+    if interaction.guild_id is None or not interaction.permissions.manage_guild:
+        await interaction.response.send_message(
+            "서버 관리 권한이 있는 사람만 사용할 수 있습니다.", ephemeral=True
+        )
+        return
+
+    if game is None:
+        prompt = "이 서버의 **모든 내전 통화방 설정**을 초기화할까요?"
+    elif game.value == "all":
+        prompt = "**ALL 공통 설정만** 초기화할까요? 게임별 설정은 유지됩니다."
+    else:
+        prompt = f"**{game.name}** 통화방 설정만 초기화할까요?"
+
+    view = VoiceChannelResetView(
+        guild_id=interaction.guild_id,
+        requester_id=interaction.user.id,
+        game=game.value if game is not None else None,
+    )
+    await interaction.response.send_message(content=prompt, view=view, ephemeral=True)
 
 def setup(tree: app_commands.CommandTree) -> None:
     tree.add_command(create_inhouse)
+    tree.add_command(recruitment_mention_settings)
     tree.add_command(inhouse_transfer)
     tree.add_command(inhouse_list)
     tree.add_command(end_inhouse)
+    tree.add_command(inhouse_voice_settings)
+    tree.add_command(inhouse_voice_reset)

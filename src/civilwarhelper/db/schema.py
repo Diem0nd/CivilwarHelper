@@ -151,4 +151,29 @@ def initialize_database():
             """
         )
 
+         # 서버·게임별 모집 알림 역할. 설정 행이 없으면 @everyone을 사용합니다.
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS inhouse_recruitment_mentions (
+                guild_id INTEGER NOT NULL,
+                game TEXT NOT NULL,
+                role_id INTEGER NOT NULL,
+                PRIMARY KEY (guild_id, game)
+            )
+            """
+        )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS inhouse_voice_channels (
+                guild_id INTEGER NOT NULL,
+                game TEXT NOT NULL,
+                red_channel_id INTEGER NOT NULL,
+                blue_channel_id INTEGER NOT NULL,
+                PRIMARY KEY (guild_id, game),
+                CHECK (red_channel_id <> blue_channel_id)
+            )
+            """
+        )
+
         conn.commit()

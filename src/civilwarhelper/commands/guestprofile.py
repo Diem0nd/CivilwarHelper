@@ -2,6 +2,7 @@ import discord
 from discord import app_commands
 
 from civilwarhelper import db as database
+from civilwarhelper.config.tiers import normalize_guest_tier
 from civilwarhelper.ui.emojis import get_custom_emoji
 from civilwarhelper.ui.formatting.profile import format_user_profile_card
 from civilwarhelper.ui.views.profile_manage import (
@@ -29,7 +30,11 @@ class GuestCreateModal(discord.ui.Modal):
         )
         self.tier_input = discord.ui.TextInput(
             label="티어",
-            placeholder="예: Gold IV, Diamond 2, Master, Unranked 등",
+            placeholder=(
+                "예: 골드2, Gold IV, 마스터, 언랭"
+                if game_value == "lol"
+                else "예: 다이아3, Diamond 2, 불멸1, 언랭"
+            ),
             required=True,
             max_length=30,
         )
@@ -53,6 +58,22 @@ class GuestCreateModal(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction):
         nick = self.nickname_input.value.strip()
         tier_raw = self.tier_input.value.strip() or "Unranked"
+        normalized_tier = normalize_guest_tier(tier_raw, self.game_value)
+
+        if normalized_tier is None:
+            examples = (
+                "`골드2`, `Gold IV`, `마스터`, `언랭`"
+                if self.game_value == "lol"
+                else "`다이아3`, `Diamond 2`, `불멸1`, `언랭`"
+            )
+            await interaction.response.send_message(
+                f"**{self.game_label}**의 올바른 티어를 입력해 주세요.\n"
+                f"입력 예시: {examples}\n"
+                "`/게스트생성`을 다시 실행해 주세요.",
+                ephemeral=True,
+            )
+            return
+
         pos_raw = self.position_input.value.strip() or "미정"
 
         pos_map_lol = {
@@ -78,7 +99,7 @@ class GuestCreateModal(discord.ui.Modal):
             guild_id=self.guild_id,
             game=self.game_value,
             guest_nickname=nick,
-            tier_text=tier_raw,
+            tier_text=normalized_tier,
             position_text=normalized_pos,
         )
 

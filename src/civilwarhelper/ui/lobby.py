@@ -77,7 +77,12 @@ async def mark_lobby_message_closed(
         await msg.edit(
             content=format_inhouse_session_detail(session, participants, is_closed=True, closed_reason=reason),
             view=None,
-            allowed_mentions=discord.AllowedMentions(users=True),
+            allowed_mentions=discord.AllowedMentions(
+                everyone=False,
+                roles=False,
+                users=True,
+                replied_user=False,
+            ),
         )
     except discord.HTTPException as e:
         logging.debug("종료 로비 메시지 수정 실패: %s", e)
@@ -127,7 +132,12 @@ async def sync_lobby_message_if_exists(
         await msg.edit(
             content=updated_text,
             view=new_view,
-            allowed_mentions=discord.AllowedMentions(users=True),
+            allowed_mentions=discord.AllowedMentions(
+                everyone=False,
+                roles=False,
+                users=True,
+                replied_user=False,
+            ),
         )
     except discord.HTTPException as e:
         logging.debug("로비 메시지 동기화 실패: %s", e)

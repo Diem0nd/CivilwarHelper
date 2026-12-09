@@ -28,7 +28,6 @@ def format_inhouse_session_detail(
         status_header = f"🛑 **[{closed_reason}] civilwar #{civilwar_num} ({game_label})**"
         status_line = f"상태 : **{closed_reason}**"
     else:
-        lines.append("@everyone")
         status_badge = "🟢 모집 중" if count < 10 else "🌕 모집 완료 (시작 대기 중)"
         status_header = f"{get_custom_emoji('ACivilwar', '📢')} **현재 civilwar #{civilwar_num} ({game_label}) 참가자**"
         status_line = f"상태 : {status_badge}"

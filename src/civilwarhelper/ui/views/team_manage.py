@@ -10,6 +10,7 @@ from civilwarhelper.ui.formatting.inhouse import format_inhouse_session_detail
 from civilwarhelper.ui.formatting.profile import _format_short_position
 from civilwarhelper.ui.emojis import get_button_emoji, get_custom_emoji, get_position_button_emoji
 from civilwarhelper.services.val_map import SESSION_VALORANT_MAP, get_or_assign_valorant_map
+from civilwarhelper.ui.views.voicechannels import MoveTeamVoiceChannelsButton
 
 
 class BalancePositionSelect(discord.ui.Select):
@@ -526,6 +527,7 @@ class InhouseTeamManageView(discord.ui.View):
         if state["sets"]:
             _add(ClearFearlessButton(game=game), 4)
 
+        self.add_item(MoveTeamVoiceChannelsButton(self.session_id))
 
 # 순환참조 방지용 하단 import
 from civilwarhelper.ui.views.fearless import ClearFearlessButton, OpenFearlessModalButton, ToggleFearlessButton  # noqa: E402
