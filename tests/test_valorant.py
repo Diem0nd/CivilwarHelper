@@ -6,7 +6,7 @@ from civilwarhelper.riot import valorant
 from civilwarhelper.services.balance import assign_teams_with_balance
 from civilwarhelper.services.team_names import recommend_team_names_by_balance
 from civilwarhelper.ui import emojis
-from civilwarhelper.ui.formatting.board import format_fearless_section, format_matchmaking_board
+from civilwarhelper.ui.formatting.board import format_fearless_section, format_matchmaking_embed
 from civilwarhelper.ui.views.profile_manage import sync_valorant_profile
 from civilwarhelper.ui.views.team_manage import InhouseTeamManageView
 
@@ -108,7 +108,7 @@ async def test_fetch_adds_latest_competitive_match_when_recent_ones_are_unrated(
 async def test_registration_without_val_key_explains_manual_tier(monkeypatch):
     monkeypatch.delenv(valorant.VAL_API_KEY_ENV, raising=False)
     note = await sync_valorant_profile(G, 1, "name", "KR1")
-    assert "API 키" in note and "/userprofile" in note
+    assert "API 키" in note and "/프로필" in note
 
 
 def test_tier_emoji_accepts_both_name_styles(monkeypatch):
@@ -151,11 +151,36 @@ async def test_valorant_team_view_has_map_ban_controls(val_session):
     assert not any("피어리스" in label for label in labels)
     assert len(view.children) <= 25
 
-
 async def test_valorant_board_and_team_names(val_session):
     session, participants, settings = _started(val_session)
-    board = format_matchmaking_board(session=session, participants=participants, balance_settings=settings)
-    assert len(board) <= 2000
-    assert "[DUEL]" in board and "[SENT]" in board
+    embed = format_matchmaking_embed(
+        session=session,
+        participants=participants,
+        balance_settings=settings,
+    )
+
+    assert embed.title == "VALORANT CIVILWAR"
+    assert len(embed) <= 6000
+    assert len(embed.fields) == 5
+
+    red_field, blue_field = embed.fields[:2]
+    assert red_field.name.startswith("🟥 ")
+    assert blue_field.name.startswith("🟦 ")
+    assert red_field.inline is True
+    assert blue_field.inline is True
+
+    for field in (red_field, blue_field):
+        rows = field.value.splitlines()
+        assert len(rows) == 5
+        for number, row in enumerate(rows, start=1):
+            assert row.startswith(f"**[{number}]** ")
+
+    detail_fields = embed.fields[2:]
+    assert [field.name for field in detail_fields] == [
+        "밸런스 점수", "세트 결과", "맵 밴"
+    ]
+    assert all(field.inline is False for field in detail_fields)
+    assert all(len(field.value) <= 1024 for field in embed.fields)
+
     red, blue = recommend_team_names_by_balance(session, participants, settings)
     assert red and blue

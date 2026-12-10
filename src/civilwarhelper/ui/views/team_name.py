@@ -1,7 +1,7 @@
 import discord
 
 from civilwarhelper.services.team_names import SESSION_CUSTOM_TEAM_NAMES, recommend_team_names_by_balance
-from civilwarhelper.ui.formatting.board import format_matchmaking_board
+from civilwarhelper.ui.formatting.board import format_matchmaking_embed
 from civilwarhelper.ui.emojis import get_custom_emoji
 
 
@@ -45,13 +45,14 @@ class TeamNameConfigModal(discord.ui.Modal, title="🏷️ 팀 이름 설정 (�
             "BLUE": blue_val,
         }
 
-        board_text = format_matchmaking_board(
+        board_embed = format_matchmaking_embed(
             session=self.parent_view.session,
             participants=self.parent_view.participants,
             balance_settings=self.parent_view.balance_settings,
         )
         await interaction.response.edit_message(
-            content=board_text,
+            content=None,
+            embed=board_embed,
             view=self.parent_view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )

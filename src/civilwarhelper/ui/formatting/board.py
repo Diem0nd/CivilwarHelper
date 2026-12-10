@@ -1,3 +1,5 @@
+import discord
+
 from civilwarhelper import db as database
 from civilwarhelper.config.games import draft_rule_name
 from civilwarhelper.config.positions import LOL_STANDARD_POSITIONS, POSITION_SHORT_LABEL, VAL_STANDARD_POSITIONS
@@ -66,109 +68,149 @@ def format_fearless_section(
     return "\n".join(lines)
 
 
-def format_matchmaking_board(
+def _fit_board_field(text: str) -> str:
+    """임베드 필드가 길면 이모지나 멘션 태그를 자르지 않고 줄 단위로 생략합니다."""
+    text = text.strip()
+    if not text:
+        return "없음"
+    if len(text) <= 1024:
+        return text
+
+    notice = "… 나머지 내용은 표시 길이 제한으로 생략했습니다."
+    lines = []
+    used = len(notice)
+    for line in text.splitlines():
+        if used + len(line) + 1 > 1024:
+            break
+        lines.append(line)
+        used += len(line) + 1
+
+    return "\n".join([*lines, notice])
+
+
+def format_matchmaking_embed(
     session: dict,
     participants: list[dict],
     balance_settings: dict[str, str] | None = None,
     is_finished: bool = False,
-) -> str:
+) -> discord.Embed:
+    # 기존 호출부와 인자를 맞춥니다. 점수 계산은 기존과 같은 함수를 사용합니다.
     game = session.get("game", "lol")
-
+    is_lol = game == "lol"
     guild_id = session.get("guild_id", 0)
     session_id = session["session_id"]
+    civilwar_number = session.get("civilwar_number") or session_id
+
     custom_names = SESSION_CUSTOM_TEAM_NAMES.get((guild_id, session_id), {})
     red_name = custom_names.get("RED") or "RED 팀"
     blue_name = custom_names.get("BLUE") or "BLUE 팀"
 
-    playing_emoji = get_custom_emoji("APlaying", "⚔️")
-    lines = [
-        f"{playing_emoji} **civilwar #{session_id} 팀 편성 결과** (기준: 왼쪽 = 🟥 **{red_name}** / 오른쪽 = 🟦 **{blue_name}**)",
+    status = "종료" if is_finished else "진행 중"
+    description = [
+        f"경기 상태 : **{status}**",
         f"주최자 : <@{session['organizer_user_id']}>",
+        f"참가 인원 : **{len(participants)}/10**",
     ]
-    
-    if game != "lol":
+
+    if not is_lol:
         current_map = get_or_assign_valorant_map(guild_id, session_id, reroll=False)
         if current_map is None:
-            lines.append("🗺️ **이번 세트 배정 맵** : 추첨 가능한 맵이 없습니다. 맵 밴을 확인해 주세요.")
+            description.append("🗺️ 이번 세트 배정 맵 : 추첨 가능한 맵이 없습니다.")
         else:
-            lines.append(f"🗺️ **이번 세트 배정 맵** : 🎯 **{current_map}**")
-    lines.append("")
+            description.append(f"🗺️ 이번 세트 배정 맵 : **{current_map}**")
 
+    embed = discord.Embed(
+        title="LEAGUE OF LEGENDS CIVILWAR" if is_lol else "VALORANT CIVILWAR",
+        color=0xEDDC91 if is_lol else 0xFF4655,
+        description="\n".join(description),
+    )
+    embed.set_author(
+        name="내전이 종료되었습니다." if is_finished else "내전이 진행 중입니다."
+    )
+    embed.set_thumbnail(
+        url=(
+            "https://cdn.discordapp.com/attachments/588007251130843144/"
+            "1580405393782218894/d1b11d5e4dbae547ac0d651476cec488.jpg"
+            "?ex=6b1b5ab8&is=6b1a0938"
+            "&hm=92272b5ecd20943584b7e60420d4585b2ab72d51627233a6fc4c28326e029273&"
+            if is_lol else
+            "https://cdn.discordapp.com/attachments/588007251130843144/"
+            "1580245491671896114/0e1e29a7c6ddb918.png"
+            "?ex=6b1ac5cc&is=6b19744c"
+            "&hm=c4fbe84a3f1c4a52a50812b1754a9cbe7d9e3c27e3c307001ef3ebfbb8ac4cb7&"
+        )
+    )
+    embed.set_footer(text=f"내전 #{civilwar_number}")
 
-    total_red = 0.0
-    total_blue = 0.0
+    teams: dict[str, list[dict]] = {"RED": [], "BLUE": []}
+    for p in participants:
+        side = str(p.get("team_side") or p.get("assigned_team") or "").upper()
+        if side in teams:
+            teams[side].append(p)
 
-    if game == "lol":
-        positions = LOL_STANDARD_POSITIONS
-        red_by_pos: dict[str, dict] = {}
-        blue_by_pos: dict[str, dict] = {}
+    def player_label(p: dict | None) -> str:
+        if not p:
+            return "미배정"
+        uid = int(p.get("discord_user_id", p.get("user_id", 0)))
+        if uid < 0 or p.get("riot_tagline") == "GUEST":
+            nick = p.get("discord_nickname") or p.get("riot_game_name") or f"게스트({abs(uid)})"
+            return f"👤 **{nick}**"
+        return f"<@{uid}>"
 
-        for p in participants:
-            side = str(p.get("team_side") or p.get("assigned_team") or "").upper()
-            pos = str(p.get("assigned_position") or p.get("primary_position") or "")
-            if side == "RED":
-                red_by_pos[pos] = p
-            elif side == "BLUE":
-                blue_by_pos[pos] = p
+    def team_field(players: list[dict]) -> tuple[str, float]:
+        if is_lol:
+            by_position = {
+                str(p.get("assigned_position") or p.get("primary_position") or ""): p
+                for p in players
+            }
+            rows = [
+                (POSITION_SHORT_LABEL.get(pos, pos.upper()), by_position.get(pos))
+                for pos in LOL_STANDARD_POSITIONS
+            ]
+        else:
+            ranked = sorted(
+                players,
+                key=lambda p: _extract_player_tier_and_score(p, game)[1],
+                reverse=True,
+            )
+            rows = [
+                (str(idx + 1), ranked[idx] if idx < len(ranked) else None)
+                for idx in range(5)
+            ]
 
-        matchup_rows = [
-            (POSITION_SHORT_LABEL.get(pos, pos.upper()), red_by_pos.get(pos), blue_by_pos.get(pos))
-            for pos in positions
-        ]
-    else:
-        # 발로란트 내전: 각 팀 인원을 티어 점수 내림차순으로 정렬하여 [1] ~ [5]로 표시
-        red_list = [
-            p for p in participants
-            if str(p.get("team_side") or p.get("assigned_team") or "").upper() == "RED"
-        ]
-        blue_list = [
-            p for p in participants
-            if str(p.get("team_side") or p.get("assigned_team") or "").upper() == "BLUE"
-        ]
-        red_list.sort(key=lambda p: _extract_player_tier_and_score(p, game)[1], reverse=True)
-        blue_list.sort(key=lambda p: _extract_player_tier_and_score(p, game)[1], reverse=True)
+        lines = []
+        total = 0.0
+        for label, p in rows:
+            tier, score = _extract_player_tier_and_score(p, game)
+            total += score
+            emoji = get_position_emoji(game, label) if is_lol else ""
+            prefix = f"{emoji} " if emoji else ""
+            lines.append(f"{prefix}**[{label}]** {player_label(p)} · {tier}")
 
-        matchup_rows = []
-        for idx in range(5):
-            r_p = red_list[idx] if idx < len(red_list) else None
-            b_p = blue_list[idx] if idx < len(blue_list) else None
-            matchup_rows.append((str(idx + 1), r_p, b_p))
+        return _fit_board_field("\n".join(lines)), total
 
-    for idx, (short_pos, red_p, blue_p) in enumerate(matchup_rows):
-        red_tier_str, red_score = _extract_player_tier_and_score(red_p, game)
-        blue_tier_str, blue_score = _extract_player_tier_and_score(blue_p, game)
-
-        total_red += red_score
-        total_blue += blue_score
-
-        lane_sym = _get_comparison_symbol(red_score, blue_score, strong_threshold=2.0)
-        def _fmt_board_player(p: dict | None) -> str:
-            if not p:
-                return "미배정"
-            uid = int(p.get("discord_user_id", p.get("user_id", 0)))
-            if uid < 0 or p.get("riot_tagline") == "GUEST":
-                nick = p.get("discord_nickname") or p.get("riot_game_name") or f"게스트({abs(uid)})"
-                return f"👤 **{nick}**"
-            return f"<@{uid}>"
-
-        red_mention = _fmt_board_player(red_p)
-        blue_mention = _fmt_board_player(blue_p)
-
-
-        pos_emoji = get_position_emoji(game, short_pos) if game == "lol" else ""
-        pos_header = f"{pos_emoji} **[{short_pos}]**" if pos_emoji else f"**[{short_pos}]**"
-        lines.append(f"{pos_header} {red_tier_str} **{lane_sym}** {blue_tier_str}")
-        lines.append(f"{red_mention} vs {blue_mention}")
-
-        if idx < len(matchup_rows) - 1:
-            lines.append("")
+    red_roster, total_red = team_field(teams["RED"])
+    blue_roster, total_blue = team_field(teams["BLUE"])
+    embed.add_field(name=f"🟥 {red_name}"[:80], value=red_roster, inline=True)
+    embed.add_field(name=f"🟦 {blue_name}"[:80], value=blue_roster, inline=True)
 
     team_sym = _get_comparison_symbol(total_red, total_blue, strong_threshold=4.0)
-    lines.extend([
-        "",
-        get_custom_emoji("ACharting", "📊")
-        + f" **팀 밸런스 점수 합계** - 🟥 {red_name} ({total_red:.1f}) **{team_sym}** 🟦 {blue_name} ({total_blue:.1f})",
-        format_fearless_section(guild_id, session_id, game=game, is_finished=is_finished),
-    ])
+    embed.add_field(
+        name="밸런스 점수",
+        value=f"🟥 **{total_red:.1f}** {team_sym} 🟦 **{total_blue:.1f}**",
+        inline=False,
+    )
 
-    return "\n".join(lines)
+    # 기존 포맷터에서 세트 결과와 밴 기록은 빈 줄 하나로 구분됩니다.
+    sections = format_fearless_section(
+        guild_id, session_id, game=game, is_finished=is_finished
+    ).strip()
+    results, _, bans = sections.partition("\n\n")
+
+    embed.add_field(name="세트 결과", value=_fit_board_field(results), inline=False)
+    embed.add_field(
+        name="피어리스" if is_lol else "맵 밴",
+        value=_fit_board_field(bans),
+        inline=False,
+    )
+    return embed

@@ -5,7 +5,7 @@ from civilwarhelper.config.positions import LOL_STANDARD_POSITIONS, POSITION_SHO
 from civilwarhelper.services.balance import assign_teams_with_balance
 from civilwarhelper.services.match_stats import _record_participants_match_stats
 from civilwarhelper.services.team_names import SESSION_CUSTOM_TEAM_NAMES
-from civilwarhelper.ui.formatting.board import format_matchmaking_board
+from civilwarhelper.ui.formatting.board import format_matchmaking_embed
 from civilwarhelper.ui.formatting.inhouse import format_inhouse_session_detail
 from civilwarhelper.ui.formatting.profile import _format_short_position
 from civilwarhelper.ui.emojis import get_button_emoji, get_custom_emoji, get_position_button_emoji
@@ -73,7 +73,8 @@ class SetBalanceModeButton(discord.ui.Button):
         view.refresh_items()
 
         await interaction.response.edit_message(
-            content=format_matchmaking_board(view.session, view.participants, view.balance_settings),
+            content=None,
+            embed=format_matchmaking_embed(view.session, view.participants, view.balance_settings),
             view=view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )
@@ -147,7 +148,8 @@ class FreeParticipantSwapSelect(discord.ui.Select):
         view.refresh_items()
 
         await interaction.response.edit_message(
-            content=format_matchmaking_board(view.session, view.participants, view.balance_settings),
+            content=None,
+            embed=format_matchmaking_embed(view.session, view.participants, view.balance_settings),
             view=view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )
@@ -188,7 +190,8 @@ class QuickLaneSwapButton(discord.ui.Button):
         view.refresh_items()
 
         await interaction.response.edit_message(
-            content=format_matchmaking_board(view.session, view.participants, view.balance_settings),
+            content=None,
+            embed=format_matchmaking_embed(view.session, view.participants, view.balance_settings),
             view=view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )
@@ -215,7 +218,8 @@ class ValorantRandomMapButton(discord.ui.Button):
             )
             return
         await interaction.response.edit_message(
-            content=format_matchmaking_board(view.session, view.participants, view.balance_settings),
+            content=None,
+            embed=format_matchmaking_embed(view.session, view.participants, view.balance_settings),
             view=view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )
@@ -243,7 +247,8 @@ class RecordMatchResultButton(discord.ui.Button):
 
         view.refresh_items()
         await interaction.response.edit_message(
-            content=format_matchmaking_board(view.session, view.participants, view.balance_settings),
+            content=None,
+            embed=format_matchmaking_embed(view.session, view.participants, view.balance_settings),
             view=view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )
@@ -271,7 +276,8 @@ class UndoLastSetResultButton(discord.ui.Button):
 
         view.refresh_items()
         await interaction.response.edit_message(
-            content=format_matchmaking_board(view.session, view.participants, view.balance_settings),
+            content=None,
+            embed=format_matchmaking_embed(view.session, view.participants, view.balance_settings),
             view=view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )
@@ -329,7 +335,8 @@ class UndoFinishInhouseView(discord.ui.View):
         self.manage_view.refresh_items()
 
         await interaction.response.edit_message(
-            content=format_matchmaking_board(
+            content=None,
+            embed=format_matchmaking_embed(
                 self.manage_view.session,
                 self.manage_view.participants,
                 self.manage_view.balance_settings,
@@ -337,6 +344,7 @@ class UndoFinishInhouseView(discord.ui.View):
             view=self.manage_view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )
+
 
     async def on_timeout(self):
         # 10분이 경과하면 DB에서 세션을 최종 삭제하고 메시지에서 버튼을 제거합니다.
@@ -367,21 +375,17 @@ class FinishInhouseMatchButton(discord.ui.Button):
             )
             return
 
-        state = database.get_fearless_state(view.guild_id, view.session_id)
-        current_set = state["current_set"]
-        done = [int(k) for k in state.get("results", {}) if str(k).isdigit()]
-        final_set_count = max(done) if done else 0
-
-        final_board = format_matchmaking_board(view.session, view.participants, view.balance_settings)
-        final_board = final_board.replace(
-            f"현재 진행도 : {current_set}세트",
-            f"진행 결과 : {final_set_count}세트",
+        final_embed = format_matchmaking_embed(
+            session=view.session,
+            participants=view.participants,
+            balance_settings=view.balance_settings,
+            is_finished=True,
         )
-        final_board = f"🏁 **[내전 종료]**\n{final_board}"
 
         undo_view = UndoFinishInhouseView(manage_view=view, message=interaction.message)
         await interaction.response.edit_message(
-            content=final_board,
+            content=None,
+            embed=final_embed,
             view=undo_view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )
@@ -456,7 +460,8 @@ class SwapWholeTeamSideButton(discord.ui.Button):
         view.refresh_items()
 
         await interaction.response.edit_message(
-            content=format_matchmaking_board(view.session, view.participants, view.balance_settings),
+            content=None,
+            embed=format_matchmaking_embed(view.session, view.participants, view.balance_settings),
             view=view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )

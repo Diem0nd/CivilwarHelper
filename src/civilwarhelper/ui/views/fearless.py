@@ -3,7 +3,7 @@ import discord
 from civilwarhelper import db as database
 from civilwarhelper.config.games import draft_rule_name
 from civilwarhelper.services.val_map import normalize_valorant_map_name
-from civilwarhelper.ui.formatting.board import format_matchmaking_board
+from civilwarhelper.ui.formatting.board import format_matchmaking_embed
 from civilwarhelper.ui.emojis import get_custom_emoji
 
 class FearlessInputModal(discord.ui.Modal):
@@ -121,7 +121,8 @@ class FearlessInputModal(discord.ui.Modal):
 
         view.refresh_items()
         await interaction.response.edit_message(
-            content=format_matchmaking_board(view.session, view.participants, view.balance_settings),
+            content=None,
+            embed=format_matchmaking_embed(view.session, view.participants, view.balance_settings),
             view=view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )
@@ -145,7 +146,8 @@ class ToggleFearlessButton(discord.ui.Button):
         database.toggle_fearless_mode(view.guild_id, view.session_id)
         view.refresh_items()
         await interaction.response.edit_message(
-            content=format_matchmaking_board(view.session, view.participants, view.balance_settings),
+            content=None,
+            embed=format_matchmaking_embed(view.session, view.participants, view.balance_settings),
             view=view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )
@@ -206,7 +208,8 @@ class ClearFearlessButton(discord.ui.Button):
         database.clear_fearless_records(view.guild_id, view.session_id)
         view.refresh_items()
         await interaction.response.edit_message(
-            content=format_matchmaking_board(view.session, view.participants, view.balance_settings),
+            content=None,
+            embed=format_matchmaking_embed(view.session, view.participants, view.balance_settings),
             view=view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )

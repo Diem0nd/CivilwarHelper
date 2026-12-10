@@ -3,7 +3,7 @@ import discord
 from civilwarhelper import db as database
 from civilwarhelper.config.positions import LOL_COMBINED_POSITION_LABELS, LOL_STANDARD_POSITIONS, VAL_COMBINED_POSITION_LABELS, VAL_STANDARD_POSITIONS
 from civilwarhelper.services.balance import assign_teams_with_balance
-from civilwarhelper.ui.formatting.board import format_matchmaking_board
+from civilwarhelper.ui.formatting.board import format_matchmaking_embed
 from civilwarhelper.ui.formatting.inhouse import format_inhouse_session_detail
 from civilwarhelper.ui.formatting.profile import _format_short_position
 from civilwarhelper.ui.emojis import get_custom_emoji, get_position_button_emoji
@@ -774,7 +774,8 @@ class InhouseRecruitmentView(discord.ui.View):
         updated_participants = database.get_inhouse_participants_with_profiles(self.guild_id, self.session_id)
 
         await interaction.edit_original_response(
-            content=format_matchmaking_board(session, updated_participants, balance_settings),
+            content=None,
+            embed=format_matchmaking_embed(session, updated_participants, balance_settings),
             view=InhouseTeamManageView(self.guild_id, session, updated_participants, balance_settings),
             allowed_mentions=discord.AllowedMentions(users=True),
         )

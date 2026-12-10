@@ -5,7 +5,7 @@ from civilwarhelper import db
 from civilwarhelper.app import bot, restore_lobby_view
 from civilwarhelper.config.positions import LOL_STANDARD_POSITIONS
 from civilwarhelper.services.balance import assign_teams_with_balance
-from civilwarhelper.ui.formatting.board import format_matchmaking_board
+from civilwarhelper.ui.formatting.board import format_matchmaking_embed
 from civilwarhelper.ui.views.recruitment import InhouseRecruitmentView
 from civilwarhelper.ui.views.team_manage import InhouseTeamManageView
 
@@ -44,10 +44,34 @@ async def test_team_view_is_persistent_with_unique_ids(started_session):
     assert len(view.children) <= 25
 
 
-async def test_matchmaking_board_fits_discord_limit(started_session):
+async def test_lol_matchmaking_embed_fits_discord_limits(started_session):
     session, participants, settings = started_session
-    board = format_matchmaking_board(session=session, participants=participants, balance_settings=settings)
-    assert len(board) <= 2000
+    embed = format_matchmaking_embed(
+        session=session,
+        participants=participants,
+        balance_settings=settings,
+    )
+
+    assert embed.title == "LEAGUE OF LEGENDS CIVILWAR"
+    assert embed.colour == discord.Colour(0xEDDC91)
+    assert len(embed) <= 6000
+    assert embed.description is not None
+    assert len(embed.description) <= 4096
+
+    assert len(embed.fields) == 5
+    red_field, blue_field = embed.fields[:2]
+    assert red_field.name.startswith("🟥 ")
+    assert blue_field.name.startswith("🟦 ")
+    assert red_field.inline is True
+    assert blue_field.inline is True
+    assert len(red_field.value.splitlines()) == 5
+    assert len(blue_field.value.splitlines()) == 5
+
+    assert [field.name for field in embed.fields[2:]] == [
+        "밸런스 점수", "세트 결과", "피어리스"
+    ]
+    assert all(field.inline is False for field in embed.fields[2:])
+    assert all(1 <= len(field.value) <= 1024 for field in embed.fields)
 
 
 async def test_restore_registers_persistent_view(started_session):

@@ -7,16 +7,19 @@ from civilwarhelper.app import bot
 
 ROOT = Path(__file__).resolve().parents[1]
 
-EXPECTED_COMMANDS = sorted([
-    "핑", "등록", "롤프로필", "발로프로필", "롤갱신", "발로갱신", "도움",
+EXPECTED_COMMANDS = [
+    "핑", "등록", "롤프로필", "발로프로필", "갱신", "도움",
+    "게스트생성", "게스트프로필",
+    "통화방설정", "통화방초기화", "멘션설정",
     "내전생성", "등록해제", "주최자양도",
     "내전목록", "내전종료",
     "프로필", "전적초기화", "가위바위보", "주사위",
-])
+]
 
 
 def test_all_slash_commands_are_registered():
-    assert sorted(command.name for command in bot.tree.get_commands()) == EXPECTED_COMMANDS
+    actual_commands = sorted(command.name for command in bot.tree.get_commands())
+    assert actual_commands == sorted(EXPECTED_COMMANDS)
 
 
 def test_error_handler_is_installed():

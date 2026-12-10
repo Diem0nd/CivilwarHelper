@@ -88,7 +88,9 @@ _GUEST_TIER_ALIASES = {
     "초월": "ASCENDANT",
     "초": "ASCENDANT",
     "불멸": "IMMORTAL",
+    "불": "IMMORTAL",
     "레디언트": "RADIANT",
+    "레디": "RADIANT",
 }
 
 _LOL_GUEST_DIVISIONS = {
