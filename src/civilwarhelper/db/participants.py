@@ -1,3 +1,5 @@
+import json
+
 from contextlib import closing
 from datetime import datetime, timezone
 
@@ -112,8 +114,15 @@ def remove_inhouse_participant(
     discord_user_id: int,
 ) -> tuple[bool, str]:
     with closing(get_connection()) as conn:
+        # 그룹을 읽은 뒤 저장하기까지 다른 쓰기 작업이 끼어들지 않도록 합니다.
+        conn.execute("BEGIN IMMEDIATE")
+
         session = conn.execute(
-            "SELECT 1 FROM inhouse_sessions WHERE guild_id = ? AND session_id = ? AND status = 'open'",
+            """
+            SELECT team_groups_json
+            FROM inhouse_sessions
+            WHERE guild_id = ? AND session_id = ? AND status = 'open'
+            """,
             (guild_id, session_id),
         ).fetchone()
         if session is None:
@@ -123,9 +132,45 @@ def remove_inhouse_participant(
             "DELETE FROM inhouse_participants WHERE session_id = ? AND discord_user_id = ?",
             (session_id, discord_user_id),
         )
-        conn.commit()
         if cur.rowcount == 0:
             return False, "해당 유저는 이 내전의 참가자 목록에 없습니다."
+
+        try:
+            groups = json.loads(session["team_groups_json"] or "[]")
+            if not isinstance(groups, list):
+                raise ValueError("팀 그룹 데이터가 목록이 아닙니다.")
+
+            updated_groups = []
+            groups_changed = False
+
+            for group in groups:
+                if not isinstance(group, list):
+                    raise ValueError("팀 그룹 항목이 목록이 아닙니다.")
+
+                member_ids = [int(user_id) for user_id in group]
+                if discord_user_id not in member_ids:
+                    updated_groups.append(group)
+                    continue
+
+                groups_changed = True
+                remaining = [user_id for user_id in member_ids if user_id != discord_user_id]
+                if len(remaining) >= 2:
+                    updated_groups.append(remaining)
+        except (TypeError, ValueError):
+            conn.rollback()
+            return False, "같은 팀 그룹 데이터를 읽을 수 없어 참가자 제외를 완료하지 못했습니다."
+
+        if groups_changed:
+            conn.execute(
+                """
+                UPDATE inhouse_sessions
+                SET team_groups_json = ?
+                WHERE guild_id = ? AND session_id = ?
+                """,
+                (json.dumps(updated_groups), guild_id, session_id),
+            )
+
+        conn.commit()
         return True, "참가자가 목록에서 제외되었습니다."
 
 

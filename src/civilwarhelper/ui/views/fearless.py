@@ -9,7 +9,7 @@ from civilwarhelper.ui.emojis import get_custom_emoji
 class FearlessInputModal(discord.ui.Modal):
     def __init__(self, team_view: "InhouseTeamManageView", target_set: int):
         self.is_lol = team_view.session["game"] == "lol"
-        title = f"{get_custom_emoji('AFearless', '🔥')} {target_set}세트 피어리스 챔피언 입력" if self.is_lol else f"{get_custom_emoji('AFearless', '🗺️')} {target_set}세트 맵 밴 입력"
+        title = f"{get_custom_emoji('AFearless', '🔥')} {target_set}세트 피어리스 입력" if self.is_lol else f"{get_custom_emoji('AFearless', '🗺️')} {target_set}세트 맵 밴 입력"
         super().__init__(title=title)
         self.team_view = team_view
         self.target_set = target_set
@@ -163,7 +163,7 @@ class OpenFearlessModalButton(discord.ui.Button):
             label = f"📝 {current_set}세트 {rule} 수정 (입력 완료됨)"
             disabled = not can_input
         else:
-            label = f"📝 {current_set}세트 {'피어리스 챔피언' if game == 'lol' else '맵 밴'} 입력"
+            label = f"📝 {current_set}세트 {rule} 입력"
             disabled = not can_input
 
         super().__init__(

@@ -421,6 +421,7 @@ class ReturnToRecruitmentButton(discord.ui.Button):
 
         await interaction.response.edit_message(
             content=format_inhouse_session_detail(session, participants),
+            embed=None,
             view=InhouseRecruitmentView(view.guild_id, session, len(participants)),
             allowed_mentions=discord.AllowedMentions(users=True),
         )
