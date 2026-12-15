@@ -500,16 +500,6 @@ class InhouseRecruitmentView(discord.ui.View):
         leave_btn.callback = self.leave_callback
         self.add_item(leave_btn)
 
-        start_btn = discord.ui.Button(
-            label=f"🚀 내전 시작 ({self.participant_count}/10)",
-            style=discord.ButtonStyle.primary if is_full else discord.ButtonStyle.secondary,
-            disabled=(self.participant_count != 10),
-            row=0,
-            custom_id=f"inhouse:{sid}:start",
-        )
-        start_btn.callback = self.start_callback
-        self.add_item(start_btn)
-
         group_btn = discord.ui.Button(
             label="🤝 같은 팀 묶기",
             style=discord.ButtonStyle.secondary,
@@ -519,14 +509,14 @@ class InhouseRecruitmentView(discord.ui.View):
         group_btn.callback = self.open_team_group_callback
         self.add_item(group_btn)
 
-        cancel_btn = discord.ui.Button(
-            label="🛑 내전 모집 취소",
-            style=discord.ButtonStyle.danger,
+        manage_btn = discord.ui.Button(
+            label="⚙️ 모집 관리",
+            style=discord.ButtonStyle.secondary,
             row=0,
-            custom_id=f"inhouse:{sid}:cancel",
+            custom_id=f"inhouse:{sid}:manage",
         )
-        cancel_btn.callback = self.cancel_recruitment_callback
-        self.add_item(cancel_btn)
+        manage_btn.callback = self.open_recruitment_manage_callback
+        self.add_item(manage_btn)
 
         # row 1: 포지션 선택 (LoL 전용)
         if self.game == "lol":
@@ -639,24 +629,30 @@ class InhouseRecruitmentView(discord.ui.View):
             return
         await self.refresh_lobby_message(interaction)
 
-    async def cancel_recruitment_callback(self, interaction: discord.Interaction):
+    async def cancel_recruitment_callback(
+        self,
+        interaction: discord.Interaction,
+        *,
+        lobby_message: discord.Message,
+    ):
         await interaction.response.defer()
 
         session = database.get_inhouse_session_by_id(self.guild_id, self.session_id)
-        if session is None:
-            await interaction.edit_original_response(content=f"{get_custom_emoji('ALose', '🛑')} **[모집 종료]** 이미 종료된 내전입니다.", view=None)
-            return
-
-        is_organizer = interaction.user.id == session["organizer_user_id"]
-        if not is_organizer:
+        if not session or session.get("status") != "open" or session.get("match_started"):
             await interaction.followup.send(
-                f"{get_custom_emoji('ALose', '❌')} 내전 모집 취소는 **주최자**만 할 수 있습니다.",
-                ephemeral=True,
+                "현재 모집 중인 내전이 아닙니다.", ephemeral=True
             )
             return
 
+        if not self._can_manage_recruitment(interaction, session):
+            await interaction.followup.send(
+                "내전 주최자 또는 서버 관리자만 사용할 수 있습니다.", ephemeral=True
+            )
+            return
 
-        participants = database.get_inhouse_participants_with_profiles(self.guild_id, self.session_id)
+        participants = database.get_inhouse_participants_with_profiles(
+            self.guild_id, self.session_id
+        )
         database.delete_inhouse_session(self.guild_id, self.session_id)
 
         closed_text = format_inhouse_session_detail(
@@ -665,22 +661,100 @@ class InhouseRecruitmentView(discord.ui.View):
             is_closed=True,
             closed_reason="모집 취소 및 종료",
         )
-        await interaction.edit_original_response(
+
+        await lobby_message.edit(
             content=closed_text,
+            embed=None,
             view=None,
             allowed_mentions=discord.AllowedMentions(users=True),
         )
 
-    async def start_callback(self, interaction: discord.Interaction):
+        await interaction.edit_original_response(
+            content="모집을 취소했습니다.",
+            view=None,
+        )
+
+    def _can_manage_recruitment(
+        self, interaction: discord.Interaction, session: dict
+    ) -> bool:
+        return (
+            interaction.user.id == session["organizer_user_id"]
+            or (
+                isinstance(interaction.user, discord.Member)
+                and interaction.user.guild_permissions.manage_guild
+            )
+        )
+
+    async def open_recruitment_manage_callback(
+        self, interaction: discord.Interaction
+    ) -> None:
+        session = database.get_inhouse_session_by_id(self.guild_id, self.session_id)
+        if not session or session.get("status") != "open" or session.get("match_started"):
+            await interaction.response.send_message(
+                "현재 모집 중인 내전이 아닙니다.", ephemeral=True
+            )
+            return
+
+        if not self._can_manage_recruitment(interaction, session):
+            await interaction.response.send_message(
+                "내전 주최자 또는 서버 관리자만 사용할 수 있습니다.", ephemeral=True
+            )
+            return
+
+        # 지금 누른 버튼이 붙어 있는 원래 공개 모집 메시지입니다.
+        lobby_message = interaction.message
+        if lobby_message is None:
+            await interaction.response.send_message(
+                "공개 모집 메시지를 찾을 수 없습니다.", ephemeral=True
+            )
+            return
+
+        manage_view = discord.ui.View(timeout=300)
+        start_button = discord.ui.Button(
+            label="🚀 내전 시작", style=discord.ButtonStyle.success
+        )
+        cancel_button = discord.ui.Button(
+            label="🛑 모집 취소", style=discord.ButtonStyle.danger
+        )
+
+        async def start_from_panel(button_interaction: discord.Interaction) -> None:
+            await self.start_callback(button_interaction, lobby_message=lobby_message)
+
+        async def cancel_from_panel(button_interaction: discord.Interaction) -> None:
+            await self.cancel_recruitment_callback(
+                button_interaction, lobby_message=lobby_message
+            )
+
+        start_button.callback = start_from_panel
+        cancel_button.callback = cancel_from_panel
+        manage_view.add_item(start_button)
+        manage_view.add_item(cancel_button)
+
+        await interaction.response.send_message(
+            f"**civilwar #{session['civilwar_number']} 모집 관리**",
+            view=manage_view,
+            ephemeral=True,
+        )
+
+    async def start_callback(
+        self,
+        interaction: discord.Interaction,
+        *,
+        lobby_message: discord.Message,
+    ):
         await interaction.response.defer()
 
         session = database.get_inhouse_session_by_id(self.guild_id, self.session_id)
-        if session is None:
-            await interaction.followup.send("이미 종료된 내전입니다.", ephemeral=True)
+        if not session or session.get("status") != "open" or session.get("match_started"):
+            await interaction.followup.send(
+                "현재 모집 중인 내전이 아닙니다.", ephemeral=True
+            )
             return
 
-        if interaction.user.id != session["organizer_user_id"]:
-            await interaction.followup.send("내전 시작은 **주최자**만 누를 수 있습니다.", ephemeral=True)
+        if not self._can_manage_recruitment(interaction, session):
+            await interaction.followup.send(
+                "내전 주최자 또는 서버 관리자만 사용할 수 있습니다.", ephemeral=True
+            )
             return
 
         participants = database.get_inhouse_participants_with_profiles(self.guild_id, self.session_id)
@@ -773,13 +847,19 @@ class InhouseRecruitmentView(discord.ui.View):
         database.set_inhouse_match_started(self.guild_id, self.session_id, True)
         updated_participants = database.get_inhouse_participants_with_profiles(self.guild_id, self.session_id)
 
-        await interaction.edit_original_response(
+        await lobby_message.edit(
             content=None,
             embed=format_matchmaking_embed(session, updated_participants, balance_settings),
-            view=InhouseTeamManageView(self.guild_id, session, updated_participants, balance_settings),
+            view=InhouseTeamManageView(
+                self.guild_id, session, updated_participants, balance_settings
+            ),
             allowed_mentions=discord.AllowedMentions(users=True),
         )
 
+        await interaction.edit_original_response(
+            content="내전을 시작했습니다.",
+            view=None,
+        )
 
 # 순환참조 방지용 하단 import
 from civilwarhelper.ui.views.team_manage import InhouseTeamManageView  # noqa: E402

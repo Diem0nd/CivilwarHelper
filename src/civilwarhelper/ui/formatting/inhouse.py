@@ -2,6 +2,8 @@ import re
 
 from civilwarhelper import db as database
 from civilwarhelper.ui.formatting.profile import _format_short_position, _format_tier_with_custom_emoji
+from civilwarhelper.config.positions import POSITION_SHORT_LABEL
+from civilwarhelper.ui.emojis import get_position_emoji
 from civilwarhelper.ui.emojis import get_custom_emoji
 
 
@@ -92,17 +94,20 @@ def format_inhouse_session_detail(
 
             if game == "lol":
                 raw_main = p.get("preferred_position") or p.get("main_position")
-                if not raw_main or str(raw_main).strip() in ("미정", "Fill"):
-                    main_pos = "미정"
+                main_key = str(raw_main or "").strip()
+                if main_key.casefold() in ("", "미정", "fill"):
+                    main_pos = "▫️"
                 else:
-                    main_pos = _format_short_position(raw_main, game)
+                    main_label = POSITION_SHORT_LABEL.get(main_key, main_key.upper())
+                    main_pos = get_position_emoji("lol", main_label) or "▫️"
 
-                sub_raw = (p.get("sub_position") or "").strip()
-                pos_display = (
-                    f"{main_pos}/{_format_short_position(sub_raw, game)}"
-                    if sub_raw and sub_raw not in ("선택안함", "미정")
-                    else main_pos
-                )
+                sub_raw = str(p.get("sub_position") or "").strip()
+                if sub_raw.casefold() in ("", "선택안함", "미정", "fill"):
+                    pos_display = main_pos
+                else:
+                    sub_label = POSITION_SHORT_LABEL.get(sub_raw, sub_raw.upper())
+                    sub_pos = get_position_emoji("lol", sub_label) or "▫️"
+                    pos_display = f"{main_pos} / {sub_pos}"
 
                 solo_raw = (p.get("solo_tier") or "").strip()
                 flex_raw = (p.get("flex_tier") or "").strip()
@@ -146,13 +151,19 @@ def format_inhouse_session_detail(
 
     # 그래도 길면 커스텀 이모지 태그 전체를 제거합니다.
     # 참가자 이름, Riot ID, 티어 텍스트와 포지션은 그대로 둡니다.
-    compact_lines = [
-        re.sub(r"<a?:[A-Za-z0-9_]+:\d+>", "", line)
-        for line in participant_lines
-    ]
-    result = "\n".join(header_lines + compact_lines)
-    if len(result) <= limit:
-        return result
+    compact_lines = []
+    for line in participant_lines:
+        if game == "lol":
+            # 줄 끝의 포지션 아이콘은 삭제 대신 짧은 기본 기호로 바꿉니다.
+            line = re.sub(
+                r" \| \*\*([^*\n]*)\*\*\)$",
+                lambda match: " | **"
+                + re.sub(r"<a?:[A-Za-z0-9_]+:\d+>", "▫️", match.group(1))
+                + "**)",
+                line,
+            )
+
+        compact_lines.append(re.sub(r"<a?:[A-Za-z0-9_]+:\d+>", "", line))
 
     # 예외적으로 긴 데이터에서도 마지막 참가자 줄을 중간에서 자르지 않습니다.
     return "\n".join(

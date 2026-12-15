@@ -183,9 +183,13 @@ def format_matchmaking_embed(
         for label, p in rows:
             tier, score = _extract_player_tier_and_score(p, game)
             total += score
-            emoji = get_position_emoji(game, label) if is_lol else ""
-            prefix = f"{emoji} " if emoji else ""
-            lines.append(f"{prefix}**[{label}]** {player_label(p)}\n↳ {tier}")
+            if is_lol:
+                position_marker = get_position_emoji(game, label) or "▫️"
+            else:
+                position_marker = f"**[{label}]**"
+
+            lines.append(f"{position_marker} {player_label(p)} · {tier}")
+
 
         return _fit_board_field("\n".join(lines)), total
 
