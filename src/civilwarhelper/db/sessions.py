@@ -4,7 +4,13 @@ from datetime import datetime, timezone
 from civilwarhelper.db.connection import get_connection
 
 
-def create_inhouse_session(guild_id: int, game: str, organizer_user_id: int) -> dict:
+def create_inhouse_session(
+    guild_id: int,
+    game: str,
+    organizer_user_id: int,
+    preferred_start_time: str | None = None,
+) -> dict:
+
     with closing(get_connection()) as conn:
         try:
             conn.execute("BEGIN IMMEDIATE")
@@ -24,12 +30,16 @@ def create_inhouse_session(guild_id: int, game: str, organizer_user_id: int) -> 
                 """
                 INSERT INTO inhouse_sessions (
                     guild_id, civilwar_number, game, organizer_user_id,
-                    status, created_at, updated_at
+                    status, created_at, updated_at, preferred_start_time
                 )
-                VALUES (?, ?, ?, ?, 'open', ?, ?)
+                VALUES (?, ?, ?, ?, 'open', ?, ?, ?)
                 """,
-                (guild_id, next_num, game, organizer_user_id, now, now),
+                (
+                    guild_id, next_num, game, organizer_user_id,
+                    now, now, preferred_start_time,
+                ),
             )
+
             conn.commit()
             return {
                 "session_id": cur.lastrowid,
@@ -38,11 +48,36 @@ def create_inhouse_session(guild_id: int, game: str, organizer_user_id: int) -> 
                 "game": game,
                 "organizer_user_id": organizer_user_id,
                 "status": "open",
+                "preferred_start_time": preferred_start_time,
             }
         except Exception:
             conn.rollback()
             raise
 
+def update_inhouse_preferred_start_time(
+    guild_id: int,
+    session_id: int,
+    preferred_start_time: str | None,
+) -> bool:
+    with closing(get_connection()) as conn:
+        cur = conn.execute(
+            """
+            UPDATE inhouse_sessions
+            SET preferred_start_time = ?, updated_at = ?
+            WHERE guild_id = ?
+              AND session_id = ?
+              AND status = 'open'
+              AND match_started = 0
+            """,
+            (
+                preferred_start_time,
+                datetime.now(timezone.utc).isoformat(),
+                guild_id,
+                session_id,
+            ),
+        )
+        conn.commit()
+        return cur.rowcount == 1
 
 def get_active_inhouse_sessions(guild_id: int, game: str | None = None) -> list[dict]:
     with closing(get_connection()) as conn:

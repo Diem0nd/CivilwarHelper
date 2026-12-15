@@ -730,6 +730,96 @@ class InhouseRecruitmentView(discord.ui.View):
         manage_view.add_item(start_button)
         manage_view.add_item(cancel_button)
 
+        recruitment_view = self
+
+        class AdjustRecruitmentTimeModal(discord.ui.Modal):
+            def __init__(self, current_time: str | None):
+                super().__init__(title="내전 희망 시간 조정")
+                self.preferred_time = discord.ui.TextInput(
+                    label="희망 시간 (선택)",
+                    placeholder="빈칸으로 제출하면 모이면 바로 출발",
+                    default=current_time,
+                    required=False,
+                    max_length=50,
+                )
+                self.add_item(self.preferred_time)
+
+            async def on_submit(self, modal_interaction: discord.Interaction) -> None:
+                await modal_interaction.response.defer(ephemeral=True, thinking=True)
+
+                guild_id = recruitment_view.guild_id
+                session_id = recruitment_view.session_id
+                current = database.get_inhouse_session_by_id(guild_id, session_id)
+
+                if not current or current.get("status") != "open" or current.get("match_started"):
+                    await modal_interaction.edit_original_response(
+                        content="현재 모집 중인 내전이 아닙니다."
+                    )
+                    return
+
+                if not recruitment_view._can_manage_recruitment(modal_interaction, current):
+                    await modal_interaction.edit_original_response(
+                        content="내전 주최자 또는 서버 관리자만 사용할 수 있습니다."
+                    )
+                    return
+
+                new_time = self.preferred_time.value.strip() or None
+                if not database.update_inhouse_preferred_start_time(
+                    guild_id, session_id, new_time
+                ):
+                    await modal_interaction.edit_original_response(
+                        content="현재 모집 중인 내전이 아니어서 시간을 변경하지 못했습니다."
+                    )
+                    return
+
+                current["preferred_start_time"] = new_time
+                participants = database.get_inhouse_participants_with_profiles(
+                    guild_id, session_id
+                )
+
+                try:
+                    await lobby_message.edit(
+                        content=format_inhouse_session_detail(current, participants),
+                        allowed_mentions=discord.AllowedMentions.none(),
+                    )
+                except discord.HTTPException:
+                    await modal_interaction.edit_original_response(
+                        content="시간은 저장했지만 공개 모집 메시지를 갱신하지 못했습니다."
+                    )
+                    return
+
+                await modal_interaction.edit_original_response(
+                    content="희망 시간을 변경했습니다."
+                )
+
+        async def open_time_modal(button_interaction: discord.Interaction) -> None:
+            current = database.get_inhouse_session_by_id(self.guild_id, self.session_id)
+
+            if not current or current.get("status") != "open" or current.get("match_started"):
+                await button_interaction.response.send_message(
+                    "현재 모집 중인 내전이 아닙니다.", ephemeral=True
+                )
+                return
+
+            if not self._can_manage_recruitment(button_interaction, current):
+                await button_interaction.response.send_message(
+                    "내전 주최자 또는 서버 관리자만 사용할 수 있습니다.",
+                    ephemeral=True,
+                )
+                return
+
+            await button_interaction.response.send_modal(
+                AdjustRecruitmentTimeModal(current.get("preferred_start_time"))
+            )
+
+        time_button = discord.ui.Button(
+            label="🕒 시간 조정",
+            style=discord.ButtonStyle.secondary,
+        )
+        time_button.callback = open_time_modal
+        manage_view.add_item(time_button)
+
+
         await interaction.response.send_message(
             f"**civilwar #{session['civilwar_number']} 모집 관리**",
             view=manage_view,

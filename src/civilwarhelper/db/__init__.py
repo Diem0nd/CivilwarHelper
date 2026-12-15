@@ -29,6 +29,7 @@ from civilwarhelper.db.profiles import (
 from civilwarhelper.db.schema import _ensure_column, initialize_database
 from civilwarhelper.db.sessions import (
     create_inhouse_session,
+    update_inhouse_preferred_start_time,
     delete_inhouse_session,
     get_active_inhouse_sessions,
     get_inhouse_session_by_id,
@@ -72,6 +73,7 @@ __all__ = [
     "can_user_edit_profile",
     "update_user_profile_custom_settings",
     "create_inhouse_session",
+    "update_inhouse_preferred_start_time",
     "get_active_inhouse_sessions",
     "get_inhouse_session_by_id",
     "get_inhouse_session_by_number",

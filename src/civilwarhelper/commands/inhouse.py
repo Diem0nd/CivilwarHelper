@@ -49,6 +49,25 @@ async def recruitment_mention_settings(
         allowed_mentions=discord.AllowedMentions.none(),
     )
 
+class InhouseCreationTimeModal(discord.ui.Modal):
+    def __init__(self, game: app_commands.Choice[str]):
+        super().__init__(title="내전 희망 시간")
+        self.game = game
+        self.preferred_time = discord.ui.TextInput(
+            label="희망 시간 (선택)",
+            placeholder="예: 오늘 오후 9시 / 빈칸이면 모이면 바로 출발",
+            required=False,
+            max_length=50,
+        )
+        self.add_item(self.preferred_time)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await _create_inhouse_after_time_input(
+            interaction,
+            self.game,
+            self.preferred_time.value.strip() or None,
+        )
+
 @app_commands.command(
     name="내전생성",
     description="League of Legends 또는 VALORANT 내전(10인) 모집 로비를 생성합니다.",

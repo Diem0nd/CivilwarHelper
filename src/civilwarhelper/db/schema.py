@@ -47,6 +47,7 @@ def initialize_database():
                 game TEXT NOT NULL,
                 organizer_user_id INTEGER NOT NULL,
                 status TEXT NOT NULL DEFAULT 'open',
+                preferred_start_time TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
@@ -96,6 +97,8 @@ def initialize_database():
             _ensure_column(conn, "inhouse_participants", col, ctype)
 
         session_cols = {r["name"] for r in conn.execute("PRAGMA table_info(inhouse_sessions)").fetchall()}
+        if "preferred_start_time" not in session_cols:
+            _ensure_column(conn, "inhouse_sessions", "preferred_start_time", "TEXT")
         if "match_started" not in session_cols:
             _ensure_column(conn, "inhouse_sessions", "match_started", "INTEGER NOT NULL DEFAULT 0")
             # 이미 10명 팀배정 끝난 세션이면 시작된 상태로 간주

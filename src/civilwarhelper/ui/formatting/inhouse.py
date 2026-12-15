@@ -1,4 +1,5 @@
 import re
+import discord
 
 from civilwarhelper import db as database
 from civilwarhelper.ui.formatting.profile import _format_short_position, _format_tier_with_custom_emoji
@@ -56,6 +57,17 @@ def format_inhouse_session_detail(
 
     if is_closed or session.get("status") != "open":
         return "\n".join(lines)
+
+    preferred_time = (session.get("preferred_start_time") or "").strip()
+    if preferred_time:
+        preferred_time = discord.utils.escape_markdown(
+            preferred_time.replace("@", "@\u200b")
+        )
+    else:
+        preferred_time = "모이면 바로 출발"
+
+    lines.append(f"🕒 **희망 시간** : {preferred_time}")
+    header_lines_end = len(lines)
 
     team_groups = database.get_session_team_groups(session["guild_id"], session["session_id"])
     if team_groups:
@@ -143,7 +155,7 @@ def format_inhouse_session_detail(
         return result
 
     # 참가자 줄은 그대로 두고, 가장 길어질 수 있는 같은 팀 예약부터 생략합니다.
-    header_lines = lines[:2]
+    header_lines = lines[:header_lines_end]
     participant_lines = lines[participant_lines_start:]
     result = "\n".join(header_lines + participant_lines)
     if len(result) <= limit:
