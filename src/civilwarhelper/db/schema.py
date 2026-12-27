@@ -179,4 +179,42 @@ def initialize_database():
             """
         )
 
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS party_sessions (
+                party_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                guild_id INTEGER NOT NULL,
+                party_number INTEGER NOT NULL,
+                game TEXT NOT NULL CHECK (game IN ('lol', 'valorant')),
+                leader_user_id INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'recruiting'
+                    CHECK (status IN ('recruiting', 'started', 'closed')),
+                preferred_start_time TEXT,
+                lobby_channel_id INTEGER,
+                lobby_message_id INTEGER,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (guild_id, party_number)
+            )
+            """
+        )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS party_members (
+                party_id INTEGER NOT NULL,
+                discord_user_id INTEGER NOT NULL,
+                member_type TEXT NOT NULL DEFAULT 'active'
+                    CHECK (member_type IN ('active', 'reserve')),
+                main_position TEXT,
+                sub_position TEXT,
+                assigned_position TEXT,
+                joined_at TEXT NOT NULL,
+                PRIMARY KEY (party_id, discord_user_id),
+                FOREIGN KEY (party_id)
+                    REFERENCES party_sessions(party_id) ON DELETE CASCADE
+            )
+            """
+        )
+
         conn.commit()

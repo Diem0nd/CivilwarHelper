@@ -9,6 +9,11 @@ _emoji_client: discord.Client | None = None
 # 포지션/역할군 입력값을 실제 등록된 커스텀 이모지 이름으로 변환하는 매핑
 _POSITION_EMOJI_NAME_MAP: dict[str, dict[str, str]] = {
     "lol": {
+        "탑": "lol_TOP",
+        "정글": "lol_JGL",
+        "미드": "lol_MID",
+        "원딜": "lol_BOT",
+        "서포터": "lol_SUP",
         "TOP": "lol_TOP",
         "JUNGLE": "lol_JGL",
         "JGL": "lol_JGL",
@@ -22,6 +27,11 @@ _POSITION_EMOJI_NAME_MAP: dict[str, dict[str, str]] = {
         "SUP": "lol_SUP",
     },
     "valorant": {
+        "타격대": "val_DUEL",
+        "척후대": "val_INIT",
+        "전략가": "val_CTRL",
+        "감시자": "val_SENT",
+        "플렉스": "val_FLEX",
         "DUELIST": "val_DUEL",
         "DUEL": "val_DUEL",
         "INITIATOR": "val_INIT",
