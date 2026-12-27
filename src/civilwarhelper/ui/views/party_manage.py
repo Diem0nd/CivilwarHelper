@@ -185,7 +185,7 @@ class PartyRecruitmentView(discord.ui.View):
         )
 
     @discord.ui.select(
-        placeholder="등록된 서버원 추가",
+        placeholder="[파티장 전용] 등록된 서버원 추가",
         custom_id="party:recruitment:add_registered_member",
         row=3,
     )
@@ -239,7 +239,7 @@ class PartyRecruitmentView(discord.ui.View):
         )
 
     @discord.ui.select(
-        placeholder="파티에서 제외할 파티원",
+        placeholder="[파티장 전용] 파티에서 제외할 파티원",
         custom_id="party:recruitment:remove_member",
         row=4,
     )
@@ -614,7 +614,7 @@ class StartedPartyView(discord.ui.View):
         await self._handle_action(interaction, "reserve")
 
     @discord.ui.select(
-        placeholder="포지션 스왑 · 파티원 2명 선택",
+        placeholder="[파티장 전용] 포지션 스왑 · 파티원 2명 선택",
         custom_id="party:started:position_swap",
         min_values=2,
         max_values=2,
@@ -659,7 +659,7 @@ class StartedPartyView(discord.ui.View):
     @discord.ui.select(
         placeholder="예비 인원 스왑 · 교체할 파티원 선택",
         custom_id="party:started:reserve_swap",
-        row=1,
+        row=2,
     )
     async def reserve_swap(
         self, interaction: discord.Interaction, select: discord.ui.Select
@@ -852,7 +852,7 @@ class PartyReserveSwapView(discord.ui.View):
         )
         return False
 
-    @discord.ui.select(placeholder="들어올 예비 인원 선택", row=0)
+    @discord.ui.select(placeholder="[파티장 전용] 들어올 예비 인원 선택", row=0)
     async def pick_reserve(
         self, interaction: discord.Interaction, select: discord.ui.Select
     ) -> None:
@@ -1013,7 +1013,7 @@ class PartyRegisteredMemberView(discord.ui.View):
 
         return True
 
-    @discord.ui.select(placeholder="등록된 서버원 선택", row=0)
+    @discord.ui.select(placeholder="[파티장 전용] 등록된 서버원 선택", row=0)
     async def pick_member(
         self, interaction: discord.Interaction, select: discord.ui.Select
     ) -> None:

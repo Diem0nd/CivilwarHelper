@@ -6,6 +6,39 @@ from civilwarhelper.ui.formatting.inhouse import (
     _lol_recruitment_rank_key,
 )
 
+def _format_party_member_tier(
+    member: dict, game: str, *, tier_emoji: bool = True
+) -> str:
+    if not member.get("has_game_profile"):
+        return "미등록"
+
+    def tier_text(raw: str | None) -> str:
+        if tier_emoji:
+            return _format_tier_with_custom_emoji(raw, game)
+        return (" ".join((raw or "").split()) or "Unranked")[:32]
+
+    custom_raw = (member.get("custom_tier") or "").strip()
+    custom_prefix = f"체감:{tier_text(custom_raw)} | " if custom_raw else ""
+
+    if game == "lol":
+        solo_raw = (member.get("solo_tier") or "").strip()
+        flex_raw = (member.get("flex_tier") or "").strip()
+        solo_key = _lol_recruitment_rank_key(solo_raw)
+        flex_key = _lol_recruitment_rank_key(flex_raw)
+
+        if solo_key == flex_key == (0, 0):
+            rank_label, rank_raw = "랭크", "Unranked"
+        elif flex_key > solo_key:
+            rank_label, rank_raw = "자유", flex_raw
+        else:
+            rank_label, rank_raw = "솔로", solo_raw
+    else:
+        rank_label = "티어"
+        rank_raw = member.get("competitive_tier")
+
+    return f"{custom_prefix}{rank_label}:{tier_text(rank_raw)}"
+
+
 def format_party_recruitment(party: dict, members: list[dict]) -> str:
     game_label = {
         "lol": "League of Legends",
@@ -23,14 +56,29 @@ def format_party_recruitment(party: dict, members: list[dict]) -> str:
         "",
         "**현재 파티 명단**",
     ]
-    for number, member in enumerate(active_members, start=1):
-        user_id = member["discord_user_id"]
-        leader_label = " (파티장)" if user_id == leader_id else ""
-        main = get_position_emoji(party["game"], member["main_position"], fallback="▫️")
-        sub = get_position_emoji(party["game"], member["sub_position"], fallback="▫️")
-        lines.append(f"{number}. <@{user_id}>{leader_label} · 주: {main} / 부: {sub}")
+    def roster_lines(*, tier_emoji: bool) -> list[str]:
+        result = []
+        for number, member in enumerate(active_members, start=1):
+            user_id = member["discord_user_id"]
+            leader_label = " (파티장)" if user_id == leader_id else ""
+            main = get_position_emoji(
+                party["game"], member["main_position"], fallback="▫️"
+            )
+            sub = get_position_emoji(
+                party["game"], member["sub_position"], fallback="▫️"
+            )
+            tier = _format_party_member_tier(
+                member, party["game"], tier_emoji=tier_emoji
+            )
+            result.append(
+                f"{number}. <@{user_id}>{leader_label} · {tier} · 주: {main} / 부: {sub}"
+            )
+        return result
 
-    return "\n".join(lines)
+    content = "\n".join(lines + roster_lines(tier_emoji=True))
+    if len(content) > 1970:
+        content = "\n".join(lines + roster_lines(tier_emoji=False))
+    return content
 
 def format_started_party(party: dict, members: list[dict]) -> discord.Embed:
     is_lol = party["game"] == "lol"
@@ -51,37 +99,12 @@ def format_started_party(party: dict, members: list[dict]) -> discord.Embed:
 
         if not is_active:
             return base
-        if not member.get("has_game_profile"):
-            return f"{base} · 미등록"
 
-        def tier_text(raw: str | None) -> str:
-            if tier_emoji:
-                return _format_tier_with_custom_emoji(raw, party["game"])
-            # 임베드 필드가 길어질 때 티어 아이콘만 빼고 표시합니다.
-            return (" ".join((raw or "").split()) or "Unranked")[:32]
+        tier = _format_party_member_tier(
+            member, party["game"], tier_emoji=tier_emoji
+        )
+        return f"{base} · {tier}"
 
-        custom_raw = (member.get("custom_tier") or "").strip()
-        custom_prefix = f"체감:{tier_text(custom_raw)} | " if custom_raw else ""
-
-        if is_lol:
-            solo_raw = (member.get("solo_tier") or "").strip()
-            flex_raw = (member.get("flex_tier") or "").strip()
-            solo_key = _lol_recruitment_rank_key(solo_raw)
-            flex_key = _lol_recruitment_rank_key(flex_raw)
-
-            if solo_key == flex_key == (0, 0):
-                rank_label, rank_raw = "랭크", "Unranked"
-            elif flex_key > solo_key:
-                rank_label, rank_raw = "자유", flex_raw
-            else:
-                rank_label, rank_raw = "솔로", solo_raw
-        else:
-            rank_label = "티어"
-            rank_raw = member.get("competitive_tier")
-
-        return f"{base} · {custom_prefix}{rank_label}:{tier_text(rank_raw)}"
-
-    
     reserve_lines = [member_line(member) for member in reserve_members]
     visible_lines = []
     for line in reserve_lines:
