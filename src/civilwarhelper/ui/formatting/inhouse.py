@@ -146,7 +146,7 @@ def format_inhouse_session_detail(
                     f"({custom_prefix}티어:{comp_tier})"
                 )
     elif not is_closed:
-        lines.append(f"\n{get_custom_emoji('AThinking', 'ℹ️')} 아직 참가자가 없습니다. 아래 [🎮 내전 참가] 버튼을 눌러 참여하세요!*")
+        lines.append(f"\n{get_custom_emoji('AThinking', 'ℹ️')} 아직 참가자가 없습니다. 아래 [내전 참가] 버튼을 눌러 참여하세요!*")
 
     # 최초 모집 메시지의 @everyone 또는 역할 멘션이 붙을 공간을 남깁니다.
     limit = 1970

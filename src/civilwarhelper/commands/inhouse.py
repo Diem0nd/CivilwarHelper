@@ -84,6 +84,15 @@ async def create_inhouse(
     interaction: discord.Interaction, 
     game: app_commands.Choice[str]
 ):
+    await interaction.response.send_modal(InhouseCreationTimeModal(game))
+
+
+async def _create_inhouse_after_time_input(
+    interaction: discord.Interaction,
+    game: app_commands.Choice[str],
+    preferred_start_time: str | None,
+) -> None:
+
     if interaction.guild_id is None or interaction.guild is None:
         await interaction.response.send_message("이 명령어는 디스코드 서버 안에서만 사용할 수 있습니다.", ephemeral=True)
         return
@@ -109,6 +118,7 @@ async def create_inhouse(
         guild_id=interaction.guild_id,
         game=game.value,
         organizer_user_id=interaction.user.id,
+        preferred_start_time=preferred_start_time,
     )
 
     participants = database.get_inhouse_participants_with_profiles(interaction.guild.id, session["session_id"])

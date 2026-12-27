@@ -266,7 +266,7 @@ class RecruitmentTeamGroupSelect(discord.ui.Select):
             options.append(discord.SelectOption(label="참가자가 2명 이상일 때 묶기가 가능합니다", value="none"))
 
         super().__init__(
-            placeholder="🤝 [주최자 전용] 같은 팀으로 묶을 참가자 2~5명 선택 (또는 초기화)...",
+            placeholder="같은 팀으로 묶을 참가자 2~5명 선택 (또는 초기화)...",
             min_values=1,
             max_values=min(5, len(options)) if not disabled else 1,
             options=options,
@@ -374,7 +374,7 @@ class SelfPositionCombinedSelect(discord.ui.Select):
         options.append(discord.SelectOption(label="부 포지션: 선택안함 (초기화)", value="SUB:NONE"))
 
         super().__init__(
-            placeholder="🎯 내 주 포지션 / 부 포지션 설정 (주+부 동시 선택 가능)...",
+            placeholder="내 주 포지션 / 부 포지션 설정 (주+부 동시 선택 가능)...",
             min_values=1,
             max_values=2,
             options=options,
@@ -482,7 +482,7 @@ class InhouseRecruitmentView(discord.ui.View):
         remaining = max(0, 10 - self.participant_count)
 
         join_btn = discord.ui.Button(
-            label="🎮 내전 참가" if not is_full else "🔒 모집 마감 (10/10)",
+            label="내전 참가" if not is_full else "🔒 모집 마감 (10/10)",
             style=discord.ButtonStyle.success if not is_full else discord.ButtonStyle.secondary,
             disabled=is_full,
             row=0,
@@ -492,7 +492,7 @@ class InhouseRecruitmentView(discord.ui.View):
         self.add_item(join_btn)
 
         leave_btn = discord.ui.Button(
-            label="🚪 참가 취소",
+            label="참가 취소",
             style=discord.ButtonStyle.danger,
             row=0,
             custom_id=f"inhouse:{sid}:leave",
@@ -711,7 +711,7 @@ class InhouseRecruitmentView(discord.ui.View):
 
         manage_view = discord.ui.View(timeout=300)
         start_button = discord.ui.Button(
-            label="🚀 내전 시작", style=discord.ButtonStyle.success
+            label="내전 시작", style=discord.ButtonStyle.success
         )
         cancel_button = discord.ui.Button(
             label="🛑 모집 취소", style=discord.ButtonStyle.danger

@@ -195,7 +195,7 @@ class GuestEditModeButton(discord.ui.Button):
     def __init__(self, parent_view: "GuestProfileManageView"):
         self.parent_view = parent_view
         super().__init__(
-            label="🏅 티어 수정" if parent_view.show_positions else "🎯 포지션 수정",
+            label="티어 수정" if parent_view.show_positions else "포지션 수정",
             style=discord.ButtonStyle.secondary,
             row=4,
         )

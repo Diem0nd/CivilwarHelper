@@ -304,7 +304,7 @@ class ProfileMainPositionSelect(discord.ui.Select):
         ]
 
         super().__init__(
-            placeholder="🎯 주 포지션 변경",
+            placeholder="주 포지션 변경",
             min_values=1,
             max_values=1,
             options=options,
@@ -354,7 +354,7 @@ class ProfileSubPositionSelect(discord.ui.Select):
         ]
 
         super().__init__(
-            placeholder="🛡️ 부 포지션 변경 (선택안함 가능)",
+            placeholder="부 포지션 변경 (선택안함 가능)",
             min_values=1,
             max_values=1,
             options=options,

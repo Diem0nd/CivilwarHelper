@@ -1455,7 +1455,7 @@ def update_inhouse_participant_position(
         connection.commit()
 
         if cursor.rowcount == 0:
-            return False, "먼저 [🎮 내전 참가] 버튼을 눌러 내전에 참가해 주세요."
+            return False, "먼저 [내전 참가] 버튼을 눌러 내전에 참가해 주세요."
 
         return True, f"주 포지션이 **{preferred_position}**(으)로 변경되었습니다."
 
