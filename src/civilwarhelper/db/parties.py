@@ -62,15 +62,27 @@ def get_party_members(guild_id: int, party_id: int) -> list[dict]:
     with closing(get_connection()) as conn:
         rows = conn.execute(
             """
-            SELECT m.*
+            SELECT
+                m.*,
+                pr.discord_user_id IS NOT NULL AS has_game_profile,
+                pr.solo_tier,
+                pr.flex_tier,
+                pr.competitive_tier,
+                pr.custom_tier
             FROM party_members AS m
-            JOIN party_sessions AS p ON p.party_id = m.party_id
-            WHERE p.guild_id = ? AND p.party_id = ?
-            ORDER BY m.joined_at, m.discord_user_id
+            JOIN party_sessions AS s
+              ON s.party_id = m.party_id
+            LEFT JOIN profiles AS pr
+              ON pr.guild_id = s.guild_id
+             AND pr.game = s.game
+             AND pr.discord_user_id = m.discord_user_id
+            WHERE s.guild_id = ? AND m.party_id = ?
+            ORDER BY m.joined_at ASC, m.discord_user_id ASC
             """,
             (guild_id, party_id),
         ).fetchall()
         return [dict(row) for row in rows]
+
 
 def set_party_lobby_message(
     guild_id: int,

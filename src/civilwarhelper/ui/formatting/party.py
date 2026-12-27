@@ -1,6 +1,10 @@
 import discord
 
 from civilwarhelper.ui.emojis import get_position_emoji
+from civilwarhelper.ui.formatting.inhouse import (
+    _format_tier_with_custom_emoji,
+    _lol_recruitment_rank_key,
+)
 
 def format_party_recruitment(party: dict, members: list[dict]) -> str:
     game_label = {
@@ -35,16 +39,48 @@ def format_started_party(party: dict, members: list[dict]) -> discord.Embed:
     leader_id = party["leader_user_id"]
     position_label = "라인" if is_lol else "포지션"
 
-    def member_line(member: dict) -> str:
+    def member_line(member: dict, *, tier_emoji: bool = True) -> str:
         user_id = member["discord_user_id"]
         leader_label = " (파티장)" if user_id == leader_id else ""
+        is_active = member["member_type"] == "active"
         position = (
-            member["assigned_position"]
-            if member["member_type"] == "active"
-            else member["main_position"]
+            member["assigned_position"] if is_active else member["main_position"]
         )
         icon = get_position_emoji(party["game"], position, fallback="▫️")
-        return f"<@{user_id}>{leader_label} · {position_label}: {icon}"
+        base = f"<@{user_id}>{leader_label} · {position_label}: {icon}"
+
+        if not is_active:
+            return base
+        if not member.get("has_game_profile"):
+            return f"{base} · 미등록"
+
+        def tier_text(raw: str | None) -> str:
+            if tier_emoji:
+                return _format_tier_with_custom_emoji(raw, party["game"])
+            # 임베드 필드가 길어질 때 티어 아이콘만 빼고 표시합니다.
+            return (" ".join((raw or "").split()) or "Unranked")[:32]
+
+        custom_raw = (member.get("custom_tier") or "").strip()
+        custom_prefix = f"체감:{tier_text(custom_raw)} | " if custom_raw else ""
+
+        if is_lol:
+            solo_raw = (member.get("solo_tier") or "").strip()
+            flex_raw = (member.get("flex_tier") or "").strip()
+            solo_key = _lol_recruitment_rank_key(solo_raw)
+            flex_key = _lol_recruitment_rank_key(flex_raw)
+
+            if solo_key == flex_key == (0, 0):
+                rank_label, rank_raw = "랭크", "Unranked"
+            elif flex_key > solo_key:
+                rank_label, rank_raw = "자유", flex_raw
+            else:
+                rank_label, rank_raw = "솔로", solo_raw
+        else:
+            rank_label = "티어"
+            rank_raw = member.get("competitive_tier")
+
+        return f"{base} · {custom_prefix}{rank_label}:{tier_text(rank_raw)}"
+
     
     reserve_lines = [member_line(member) for member in reserve_members]
     visible_lines = []
@@ -67,9 +103,15 @@ def format_started_party(party: dict, members: list[dict]) -> discord.Embed:
         ),
     )
     embed.set_author(name="파티가 출발했습니다.")
+    active_roster = "\n".join(member_line(member) for member in active_members)
+    if len(active_roster) > 1024:
+        active_roster = "\n".join(
+            member_line(member, tier_emoji=False) for member in active_members
+        )
+
     embed.add_field(
         name="현재 파티 명단",
-        value="\n".join(member_line(member) for member in active_members) or "없음",
+        value=active_roster or "없음",
         inline=True,
     )
     embed.add_field(

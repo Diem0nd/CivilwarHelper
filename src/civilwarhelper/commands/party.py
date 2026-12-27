@@ -42,7 +42,6 @@ class PartyCreationTimeModal(discord.ui.Modal):
             )
             return
 
-        await interaction.response.defer(ephemeral=True, thinking=True)
         guild = interaction.guild
         channel = interaction.channel
         if guild is None or not isinstance(channel, discord.abc.Messageable):
@@ -51,6 +50,8 @@ class PartyCreationTimeModal(discord.ui.Modal):
                 ephemeral=True,
             )
             return
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
 
         party = parties.create_party(
             guild_id=guild_id,
@@ -99,7 +100,7 @@ class PartyCreationTimeModal(discord.ui.Modal):
             try:
                 message = await channel.send(
                     content=content,
-                    view=PartyRecruitmentView(party, update_lock=lock),
+                    view=PartyRecruitmentView(party, guild=guild, update_lock=lock),
                     allowed_mentions=allowed_mentions,
                 )
             except discord.HTTPException:
@@ -113,6 +114,18 @@ class PartyCreationTimeModal(discord.ui.Modal):
                     content="파티 모집 글을 올리지 못했습니다. 봇의 채널 권한을 확인해 주세요.",
                 )
                 return
+
+            logging.getLogger(__name__).warning(
+                "파티 모집 멘션 확인: party_id=%s game=%s "
+                "role_configured=%s prefix_added=%s "
+                "discord_everyone=%s discord_role_count=%s",
+                party_id,
+                party["game"],
+                mention_role_id is not None,
+                bool(mention_text),
+                message.mention_everyone,
+                len(message.role_mentions),
+            )
 
             parties.set_party_lobby_message(
                 guild_id=guild_id,
@@ -211,7 +224,7 @@ async def _refresh_active_party_lobby(guild: discord.Guild, party_id: int) -> bo
             await message.edit(
                 content=format_party_recruitment(party, members),
                 embed=None,
-                view=PartyRecruitmentView(party, update_lock=lock),
+                view=PartyRecruitmentView(party, guild=guild, update_lock=lock),
                 allowed_mentions=allowed_mentions,
             )
         else:
